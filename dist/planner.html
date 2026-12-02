@@ -43,7 +43,17 @@
         <h1 id="dateTitle" class="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Demain</h1>
         <p class="mt-1 text-slate-500">10 minutes pour une journée claire.</p>
       </div>
-      <div class="flex items-center gap-4">
+      <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+        <!-- Coller un texte -->
+        <button id="pasteBtn" class="flex items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-soft transition hover:bg-slate-700">
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5h6M9 3h6a1 1 0 011 1v2H8V4a1 1 0 011-1zM8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-2M8 12h8M8 16h5"/></svg>
+          </span>
+          <span class="text-left">
+            <span class="block text-xs text-white/60">Vider sa tête</span>
+            <span class="block font-semibold">Coller un texte</span>
+          </span>
+        </button>
         <!-- Minuteur 10 min -->
         <button id="timerBtn" class="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 shadow-soft backdrop-blur transition hover:border-indigo-300">
           <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -116,6 +126,39 @@
   </div>
 
   <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+
+  <!-- Fenêtre : coller un texte -->
+  <div id="pasteModal" hidden class="fixed inset-0 z-40">
+    <div data-close class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"></div>
+    <div class="relative mx-auto mt-[6vh] flex max-h-[88vh] w-[min(720px,calc(100%-32px))] flex-col overflow-hidden rounded-3xl bg-white shadow-2xl task-enter">
+      <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Coller un texte</h2>
+          <p class="text-xs text-slate-400">Mail, notes, liste en vrac : les tâches sont découpées, réécrites et triées.</p>
+        </div>
+        <button data-close aria-label="Fermer" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="flex-1 overflow-y-auto px-6 py-5">
+        <div id="pasteStep1">
+          <textarea id="pasteText" rows="9" placeholder="Ex. : faut que je relance Karim pour la LC Sénégal et préparer le comité de jeudi, penser à appeler le dentiste. Réfléchir au plan de formation 2027…"
+            class="w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm outline-none transition focus:border-transparent focus:bg-white focus:ring-4 focus:ring-indigo-200"></textarea>
+          <p id="aiNote" hidden class="mt-2 text-xs text-slate-400">« Trier avec Claude » envoie ce texte à Claude pour l’analyse. « Tri rapide » reste 100 % sur ton PC.</p>
+        </div>
+        <div id="pasteStep2" hidden>
+          <p id="pasteSummary" class="mb-3 text-sm text-slate-500"></p>
+          <ul id="pasteList" class="space-y-2"></ul>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+        <button id="pasteBack" hidden class="mr-auto text-sm text-slate-500 hover:text-slate-800">← Modifier le texte</button>
+        <button id="pasteLocal" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300">Tri rapide</button>
+        <button id="pasteAI" hidden class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500">✦ Trier avec Claude</button>
+        <button id="pasteAdd" hidden class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700">Ajouter</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Toast -->
   <div id="toast" class="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 translate-y-4 rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white opacity-0 shadow-lg transition-all duration-300"></div>
@@ -665,5 +708,130 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
 
     renderAgenda();
     renderCategories();
+
+    // ---------- Coller un texte : découpe, réécriture et tri des tâches ----------
+    const CAT_IDS = CATEGORIES.map(c => c.id);
+    const KEYWORDS = [
+      ['trade', /\bapp(?:li(?:cation)?)?\b|\bdev\b|bug|sprint|spec|maquette|recette|mise en prod|fonctionnalit|d[ée]ploie|\bux\b|\bui\b/i],
+      ['perso', /sport|gym|salle de sport|m[ée]decin|dentiste|docteur|courses|maman|papa|famille|enfant|anniv|perso|appart|loyer|imp[oô]ts|vacances|amis|resto|coiffeur|pressing|voiture|garage/i],
+      ['idle', /si (j'ai )?le temps|quand j'ai le temps|bonus|lire|veille|trier|ranger|classer|nettoyer|archiver|un jour|[ée]ventuellement/i],
+      ['pro-lt', /strat[ée]g|long terme|plan d['e ]|formation|roadmap|objectif|budget|process|am[ée]liorer|r[ée]fl[ée]chir|vision|trimestre|\bq[1-4]\b|20\d\d|carri[èe]re|projet/i],
+    ];
+    const guessCategory = t => (KEYWORDS.find(([, re]) => re.test(t)) || ['pro-ct'])[0];
+
+    function cleanTask(t) {
+      t = t.replace(/^\s*(?:[-*•·>]+|\d+[.)]|\[[ x]?\]|☐|☑|✓)\s*/i, '')
+        .replace(/^(?:et\s+|puis\s+|aussi\s+|ensuite\s+)/i, '')
+        .replace(/^(?:si (?:j'ai )?le temps,?\s*|quand j'ai le temps,?\s*|[ée]ventuellement,?\s*)/i, '')
+        .replace(/^(?:il (?:me )?faut (?:que je )?|faut (?:que je )?|je dois |je vais |penser [àa] |ne pas oublier (?:de |d')|n'oublie pas (?:de |d')|to ?do\s*:?\s*)/i, '')
+        .replace(/\s+/g, ' ').replace(/[\s.,;:!]+$/, '').trim();
+      return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+    }
+
+    function localSplit(text) {
+      const parts = [];
+      text.split(/\r?\n/).forEach(line => {
+        if (!line.trim() || /^\s*(?:salut|bonjour|hello|coucou|merci|cordialement|bonne (?:soir[ée]e|journ[ée]e)|bises)\b/i.test(line) || /:\s*$/.test(line)) return;
+        line.split(/;|\s+\+\s+|(?<=[.!?])\s+(?=[A-ZÀ-Ý])|,?\s+(?:puis|et ensuite|et aussi|ensuite)\s+|\s+et\s+(?=[a-zà-ÿ]+(?:er|ir|re)\b)|,\s+(?:et\s+)?(?=(?:penser|ne pas oublier|faire|appeler|envoyer|relancer|pr[ée]parer|r[ée]server|acheter|lire|valider|v[ée]rifier|finir|terminer|prendre|organiser|mettre|caler|planifier)\b)/i)
+          .forEach(p => { const c = cleanTask(p || ''); if (c.length > 2) parts.push({ text: c, category: guessCategory(p) }); });
+      });
+      return parts.filter((p, i) => parts.findIndex(q => q.text === p.text) === i);
+    }
+
+    async function aiSplit(text) {
+      const sample = await window.claude.use('sample');
+      const cats = CATEGORIES.map(c => `- "${c.id}" = ${c.name} (${c.hint})`).join('\n');
+      const prompt = `Tu es un assistant d'organisation. Voici un texte en vrac (mail, notes, liste).
+1. Repère chaque tâche à faire (une phrase peut en contenir plusieurs : sépare-les ; ignore ce qui n'est pas une tâche).
+2. Réécris chaque tâche en français, claire et courte : un verbe à l'infinitif en tête, les noms, dates et montants conservés, sans fautes.
+3. Classe chaque tâche dans une seule catégorie :
+${cats}
+Réponds uniquement avec un tableau JSON, par exemple : [{"text":"Relancer Karim sur la LC Sénégal","category":"pro-ct"}]
+
+Texte :
+"""
+${text}
+"""`;
+      const res = await sample.json(prompt);
+      if (!Array.isArray(res)) throw { code: 'invalid_json' };
+      return res.filter(r => r && typeof r.text === 'string' && r.text.trim().length > 2)
+        .map(r => ({ text: r.text.trim().slice(0, 200), category: CAT_IDS.includes(r.category) ? r.category : guessCategory(r.text) }));
+    }
+
+    const modal = $('#pasteModal');
+    let proposals = [];
+    const showStep = n => {
+      $('#pasteStep1').hidden = n !== 1; $('#pasteStep2').hidden = n !== 2;
+      $('#pasteBack').hidden = n !== 2; $('#pasteAdd').hidden = n !== 2;
+      $('#pasteLocal').hidden = n !== 1; $('#pasteAI').hidden = n !== 1 || !aiAvailable;
+    };
+    let aiAvailable = false;
+    (async () => { aiAvailable = !!(await window.claude?.use?.('sample').catch(() => null)); $('#aiNote').hidden = !aiAvailable; if (!$('#pasteStep1').hidden) showStep(1); })();
+
+    function openPaste() { modal.hidden = false; showStep(1); setTimeout(() => $('#pasteText').focus(), 50); }
+    function closePaste() { modal.hidden = true; }
+    $('#pasteBtn').addEventListener('click', openPaste);
+    modal.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', closePaste));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closePaste(); });
+    $('#pasteBack').addEventListener('click', () => showStep(1));
+
+    function renderProposals() {
+      const opts = id => CATEGORIES.map(c => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${c.name}</option>`).join('');
+      $('#pasteList').innerHTML = proposals.map((p, i) => {
+        const cat = CATEGORIES.find(c => c.id === p.category);
+        return `<li class="task-enter flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 p-2 sm:flex-nowrap">
+          <input type="checkbox" data-i="${i}" data-f="on" ${p.on ? 'checked' : ''} class="ml-1 h-[18px] w-[18px] shrink-0 accent-slate-900" />
+          <span class="h-2.5 w-2.5 shrink-0 rounded-full ${cat.dot}"></span>
+          <input data-i="${i}" data-f="text" value="${esc(p.text)}" class="min-w-0 flex-1 rounded-lg border border-transparent px-2 py-1.5 text-sm outline-none hover:border-slate-200 focus:border-indigo-300" />
+          <select data-i="${i}" data-f="category" class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-600 outline-none">${opts(p.category)}</select>
+        </li>`;
+      }).join('');
+      const n = proposals.filter(p => p.on).length;
+      $('#pasteSummary').textContent = proposals.length
+        ? `${proposals.length} tâche${proposals.length > 1 ? 's' : ''} trouvée${proposals.length > 1 ? 's' : ''}. Corrige le texte ou la catégorie si besoin.`
+        : 'Aucune tâche trouvée dans ce texte.';
+      $('#pasteAdd').textContent = `Ajouter ${n} tâche${n > 1 ? 's' : ''}`;
+      $('#pasteAdd').disabled = !n;
+    }
+    $('#pasteList').addEventListener('input', e => {
+      const i = e.target.dataset.i, f = e.target.dataset.f;
+      if (i == null) return;
+      proposals[i][f] = f === 'on' ? e.target.checked : e.target.value;
+      if (f !== 'text') renderProposals();
+    });
+
+    async function analyse(useAI) {
+      const text = $('#pasteText').value.trim();
+      if (!text) { $('#pasteText').focus(); return; }
+      const btn = useAI ? $('#pasteAI') : $('#pasteLocal'), label = btn.textContent;
+      btn.textContent = useAI ? 'Claude analyse…' : 'Tri…'; btn.disabled = true;
+      try {
+        const list = useAI ? await aiSplit(text) : localSplit(text);
+        proposals = list.map(p => ({ ...p, on: true }));
+        showStep(2); renderProposals();
+      } catch (err) {
+        if (err?.code === 'not_granted') { aiAvailable = false; showStep(1); toast('Claude non autorisé : tri rapide utilisé'); }
+        else toast(err?.code === 'rate_limited' ? 'Claude est occupé, réessaie dans un instant' : 'Analyse impossible, tri rapide utilisé');
+        proposals = localSplit(text).map(p => ({ ...p, on: true }));
+        showStep(2); renderProposals();
+      } finally { btn.textContent = label; btn.disabled = false; }
+    }
+    $('#pasteLocal').addEventListener('click', () => analyse(false));
+    $('#pasteAI').addEventListener('click', () => analyse(true));
+
+    $('#pasteAdd').addEventListener('click', () => {
+      const chosen = proposals.filter(p => p.on && p.text.trim());
+      chosen.forEach(p => {
+        const cat = CATEGORIES.find(c => c.id === p.category);
+        const t = { id: uid(), text: p.text.trim(), done: false };
+        tasks[cat.id].push(t);
+        $(`[data-list="${cat.id}"]`).appendChild(taskEl(cat, t));
+      });
+      saveTasks(); updateStats();
+      $('#pasteText').value = ''; proposals = [];
+      closePaste();
+      toast(`${chosen.length} tâche${chosen.length > 1 ? 's' : ''} ajoutée${chosen.length > 1 ? 's' : ''}`);
+    });
+
   </script>
 </div>
