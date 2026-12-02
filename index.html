@@ -50,9 +50,9 @@
     <div class="absolute top-1/3 -right-40 h-[28rem] w-[28rem] rounded-full bg-sky-200/40 blur-3xl"></div>
   </div>
 
-  <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+  <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
     <!-- En-tête -->
-    <header class="mb-8 flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+    <header class="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <p class="text-sm font-medium uppercase tracking-widest text-indigo-500">Préparation du lendemain</p>
         <h1 id="dateTitle" class="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Demain</h1>
@@ -97,8 +97,8 @@
     <main class="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <!-- Agenda -->
       <section class="min-w-0 lg:col-span-4">
-        <div id="agendaCard" class="sticky top-6 rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-soft backdrop-blur transition">
-          <div class="mb-3 flex items-center justify-between gap-2">
+        <div id="agendaCard" class="sticky top-4 rounded-3xl border border-slate-200 bg-white/90 p-4 shadow-soft backdrop-blur transition">
+          <div class="mb-2 flex items-center justify-between gap-2">
             <h2 class="text-lg font-bold text-slate-900">Agenda</h2>
             <div class="flex items-center gap-1">
               <button id="dayPrev" aria-label="Jour précédent" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
@@ -111,7 +111,7 @@
             </div>
           </div>
           <!-- Import Outlook -->
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2.5">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2">
             <p id="calStatus" class="min-w-0 flex-1 text-xs text-slate-500">Exemple fictif</p>
             <div class="flex flex-wrap items-center gap-2">
               <button id="calClear" class="hidden text-xs text-slate-400 underline decoration-dotted hover:text-rose-500">Retirer</button>
@@ -122,15 +122,15 @@
               </label>
             </div>
           </div>
-          <div id="allDay" class="mb-3 flex flex-wrap gap-1.5"></div>
-          <div id="agendaSummary" class="mb-3 grid grid-cols-3 gap-2 text-center"></div>
-          <div class="mb-3 flex flex-wrap items-center gap-2">
+          <div id="allDay" class="mb-2 flex flex-wrap gap-1.5 empty:hidden"></div>
+          <div id="agendaSummary" class="mb-2 grid grid-cols-3 gap-2 text-center"></div>
+          <div class="mb-1.5 flex flex-wrap items-center gap-2">
             <button id="proposeBtn" class="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40">✦ Proposer mon planning</button>
             <button id="clearPlanBtn" hidden class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300">Effacer la proposition</button>
             <button id="notifBtn" hidden class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-indigo-300">🔔 Activer les notifications</button>
           </div>
-          <p class="mb-2 text-[11px] text-slate-400">Glisse une tâche de ta liste dans l’agenda pour la planifier · étire le bas d’un bloc pour changer sa durée.</p>
-          <div id="agendaScroll" class="relative max-h-[72vh] overflow-y-auto pr-1">
+          <p class="mb-1.5 truncate text-[11px] text-slate-400" title="Clic sur un créneau vide pour écrire une tâche · glisse une tâche de ta liste dans l’agenda · étire le bas d’un bloc pour changer sa durée">Clic sur un créneau pour écrire · glisse une tâche de ta liste ici</p>
+          <div id="agendaScroll" class="relative overflow-y-auto overflow-x-hidden pr-1">
             <div id="agenda" class="relative"></div>
           </div>
         </div>
@@ -639,7 +639,6 @@
     const MARKER_RE = /t[ée]l[ée] ?travail|remote|home ?office|\bwfh\b|domicile|pr[ée]sentiel|sur site|on ?site|au bureau|d[ée]placement|working elsewhere/i;
     const isMarker = e => e.busy === 4 || e.end - e.start >= 6 * 3600e3 || (MARKER_RE.test(e.title) && e.end - e.start >= 2 * 3600e3);
 
-    let lastScrolledDay = null;
     function renderAgenda() {
       const day = viewDate, d0 = day.getTime();
       const diff = dayDiff(new Date(), day);
@@ -673,49 +672,70 @@
         return `<span title="${esc(e.title)}" class="max-w-full truncate rounded-lg px-2 py-1 text-xs font-medium ${cls}">${remote ? '🏠 ' : ''}${esc(e.title)} · ${when}</span>`;
       }).join('');
 
-      // Plage horaire : 8h-19h, étendue si besoin
+      // Plage horaire : de l'arrivée au départ (8h-19h s'il n'y a pas de journée de travail),
+      // à une échelle qui fait tenir toute la journée dans la hauteur disponible.
       const mins = e => Math.max(0, Math.min(1440, (e - d0) / 6e4));
-      let START = 8 * 60, END = 19 * 60;
-      timed.forEach(e => { START = Math.min(START, Math.floor(mins(e.start) / 60) * 60); END = Math.max(END, Math.ceil(mins(e.end) / 60) * 60); });
-      const ww = workWindow(day);
-      if (ww) { START = Math.min(START, Math.floor(ww.start / 60) * 60); END = Math.max(END, Math.ceil((ww.end + 15) / 60) * 60); }
-      const PX = 1.6;
+      const win = workWindow(day);
+      const planned = blocksOf(day);
+      const spans = [...timed.map(e => [mins(e.start), mins(e.end)]), ...planned.map(p => [p.start, p.start + p.dur])];
+      let START = win ? Math.floor(win.start / 30) * 30 : 8 * 60;
+      let END = win ? Math.ceil((win.end + 30) / 5) * 5 : 19 * 60;
+      spans.forEach(([a, b]) => { START = Math.min(START, Math.floor(a / 30) * 30); END = Math.max(END, Math.ceil(b / 15) * 15); });
+      // Pause déjeuner repliée en fine bande quand rien n'y est prévu
+      const lunchFree = win && win.le > win.start && win.ls < win.end && !spans.some(([a, b]) => a < win.le && b > win.ls);
+      const fold = lunchFree ? [Math.max(win.ls, START), Math.min(win.le, END)] : null;
+      const FOLD_H = 26;
+      const avail = fitAgendaHeight();
+      const PX = Math.max(0.7, (avail - 6 - (fold ? FOLD_H : 0)) / (END - START - (fold ? fold[1] - fold[0] : 0)));
+      const yAt = m => {
+        if (!fold || m <= fold[0]) return (m - START) * PX;
+        if (m < fold[1]) return (fold[0] - START) * PX + (m - fold[0]) / (fold[1] - fold[0]) * FOLD_H;
+        return (fold[0] - START) * PX + FOLD_H + (m - fold[1]) * PX;
+      };
+      const mAt = y => {
+        const y0 = fold ? (fold[0] - START) * PX : Infinity;
+        if (y <= y0) return START + y / PX;
+        if (y < y0 + FOLD_H) return fold[0] + (y - y0) / FOLD_H * (fold[1] - fold[0]);
+        return fold[1] + (y - y0 - FOLD_H) / PX;
+      };
+      const inFold = m => fold && m > fold[0] && m < fold[1];
       const el = $('#agenda');
-      el.style.height = (END - START) * PX + 'px';
+      el.style.height = yAt(END) + 'px';
       let html = '';
-      for (let h = START / 60; h <= END / 60; h++) {
-        const top = (h * 60 - START) * PX;
-        html += `<div class="absolute left-0 right-0 flex items-start" style="top:${top}px">
+      for (let h = Math.ceil(START / 60); h <= Math.floor(END / 60); h++) {
+        if (inFold(h * 60)) continue;
+        html += `<div class="pointer-events-none absolute left-0 right-0 flex items-start" style="top:${yAt(h * 60)}px">
           <span class="w-11 -translate-y-2 text-[11px] font-medium tabular-nums text-slate-400">${String(h % 24).padStart(2, '0')}:00</span>
           <span class="flex-1 border-t border-slate-200/80"></span></div>`;
-        if (h < END / 60) html += `<div class="absolute left-11 right-0 border-t border-dotted border-slate-100" style="top:${top + 30 * PX}px"></div>`;
+        const half = h * 60 + 30;
+        if (half < END && half > START && !inFold(half) && PX * 30 >= 16) html += `<div class="pointer-events-none absolute left-11 right-0 border-t border-dotted border-slate-100" style="top:${yAt(half)}px"></div>`;
       }
 
       // Horaires : hors travail grisé, pause déjeuner, heure de départ
-      const win = workWindow(day);
       if (win) {
         const band = (a, b, cls, label = '') => {
           a = Math.max(a, START); b = Math.min(b, END);
           if (b <= a) return '';
-          return `<div class="absolute left-11 right-0 rounded-lg ${cls}" style="top:${(a - START) * PX}px;height:${(b - a) * PX}px">${label}</div>`;
+          return `<div class="pointer-events-none absolute left-11 right-0 rounded-lg ${cls}" style="top:${yAt(a)}px;height:${yAt(b) - yAt(a)}px">${label}</div>`;
         };
         html += band(START, win.start, 'off-band');
         html += band(win.end, END, 'off-band');
-        if (win.le > win.start && win.ls < win.end) {
+        if (fold) {
+          html += band(fold[0], fold[1], 'lunch-band flex items-center justify-center',
+            `<span class="text-[11px] font-semibold text-amber-700">🍽 Pause déjeuner ${fmtHM(win.ls)}–${fmtHM(win.le)}</span>`);
+        } else if (win.le > win.start && win.ls < win.end) {
           html += band(Math.max(win.ls, win.start), win.le, 'lunch-band',
             `<span class="absolute right-2 top-1 text-[11px] font-semibold text-amber-700">Pause déjeuner ${fmtHM(win.ls)}–${fmtHM(win.le)}</span>`);
         }
-        const lineTop = (win.end - START) * PX;
-        html += `<div class="absolute left-11 right-0 z-10 border-t-2 border-emerald-500" style="top:${lineTop}px">
+        html += `<div class="pointer-events-none absolute left-11 right-0 z-10 border-t-2 border-emerald-500" style="top:${yAt(win.end)}px">
           <span class="absolute right-0 top-1 rounded-md bg-emerald-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">Départ ${fmtHM(win.end)}</span></div>`;
-        if (dateKey(day) === dateKey(new Date()) && arrival?.time) {
-          html += `<div class="absolute left-11 right-0 z-10 border-t-2 border-dashed border-emerald-400" style="top:${(win.start - START) * PX}px">
+        if (dateKey(day) === dateKey(new Date()) && arrival?.time && win.start > START + 15) {
+          html += `<div class="pointer-events-none absolute left-11 right-0 z-10 border-t-2 border-dashed border-emerald-400" style="top:${yAt(win.start)}px">
             <span class="absolute right-0 -top-5 text-[11px] font-semibold text-emerald-600">Arrivée ${fmtHM(win.start)}</span></div>`;
         }
       }
 
       // Réunions + blocs planifiés : ce qui se chevauche est placé côte à côte
-      const planned = blocksOf(day);
       const items = [
         ...timed.map(e => ({ type: 'meeting', e, s: mins(e.start), en: mins(e.end) })),
         ...planned.map(p => ({ type: 'plan', p, s: p.start, en: p.start + p.dur })),
@@ -736,12 +756,12 @@
 
       const pos = it => {
         const w = 100 / it.cols;
-        return `top:${(it.s - START) * PX + 1}px;height:${Math.max((it.en - it.s) * PX - 2, 15)}px;left:calc(3rem + (100% - 3.25rem) * ${it.col * w / 100});width:calc((100% - 3.25rem) * ${w / 100} - 3px)`;
+        return `top:${yAt(it.s) + 1}px;height:${Math.max(yAt(it.en) - yAt(it.s) - 2, 14)}px;left:calc(3rem + (100% - 3.25rem) * ${it.col * w / 100});width:calc((100% - 3.25rem) * ${w / 100} - 3px)`;
       };
       const durTxt = m => fmtShort(Math.round(m));
       items.forEach(it => {
-        const h = (it.en - it.s) * PX;
-        const size = h < 30 ? 'xs' : h < 52 ? 'sm' : 'lg';
+        const h = yAt(it.en) - yAt(it.s);
+        const size = h < 30 ? 'xs' : h < 50 ? 'sm' : 'lg';
         if (it.type === 'meeting') {
           const e = it.e, s = hhmm(new Date(e.start)), en = hhmm(new Date(e.end));
           const mc = MEETING_COLORS[e.color] || MEETING_COLORS.slate;
@@ -764,7 +784,7 @@
 
         if (p.kind === 'break') {
           html += `<div ${common} class="plan group/plan absolute z-[15] flex cursor-grab items-center justify-center gap-1 rounded-md border border-dashed border-amber-300 bg-amber-50/90 text-[10.5px] font-medium leading-none text-amber-700 active:cursor-grabbing" style="${pos(it)}">
-            ☕ Pause · ${durTxt(p.dur)}<span data-time class="hidden"></span>${del}${resize}</div>`;
+            ☕ ${h < 18 ? '' : 'Pause · '}${durTxt(p.dur)}<span data-time class="hidden"></span>${del}${resize}</div>`;
           return;
         }
         const ritual = p.kind === 'ritual';
@@ -797,12 +817,7 @@
           </div>`;
       } else if (!items.length) html += `<div class="absolute inset-x-12 top-1/3 text-center text-sm text-slate-400">Aucune réunion — journée libre ✨</div>`;
       el.innerHTML = html;
-      agendaGeo = { START, PX };
-      if (lastScrolledDay !== dateKey(day)) {
-        lastScrolledDay = dateKey(day);
-        const target = win ? win.start : 9 * 60;
-        $('#agendaScroll').scrollTop = Math.max(0, (target - START) * PX - 24);
-      }
+      agendaGeo = { START, PX, yAt, mAt };
 
       // Résumé : réunions, tâches planifiées et temps libre pendant les heures de travail
       const covered = new Uint8Array(1440);
@@ -819,7 +834,7 @@
       $('#agendaSummary').innerHTML = (school
         ? [['Journée', offLabel(school).short], ['Travail', '—'], ['Réunions', timed.length]]
         : [['En réunion', fmt(busy)], ['Tâches', fmt(tasksMin)], [win ? 'Libre (travail)' : 'Libre', fmt(Math.max(0, total - busy - tasksMin - pauses))]]
-      ).map(([l, v]) => `<div class="rounded-xl bg-slate-50 py-2"><p class="text-base font-bold text-slate-900">${v}</p><p class="text-[11px] text-slate-400">${l}</p></div>`).join('');
+      ).map(([l, v]) => `<div class="rounded-xl bg-slate-50 px-1 py-1.5"><p class="text-sm font-bold leading-tight text-slate-900">${v}</p><p class="text-[10.5px] leading-tight text-slate-400">${l}</p></div>`).join('');
       $('#clearPlanBtn').hidden = !(plans[dateKey(day)] || []).some(b => b.auto);
       $('#proposeBtn').disabled = !win;
       refreshPlanBadges();
@@ -889,9 +904,76 @@
       return all.filter(e => !(e.allDay || e.end - e.start >= DAY || isMarker(e)));
     }
 
-    let agendaGeo = { START: 480, PX: 1.6 };
+    let agendaGeo = { START: 480, PX: 1.6, yAt: m => (m - 480) * 1.6, mAt: y => 480 + y / 1.6 };
     const agendaEl = $('#agenda');
-    const minuteAt = y => agendaGeo.START + (y - agendaEl.getBoundingClientRect().top) / agendaGeo.PX;
+    const minuteAt = y => agendaGeo.mAt(y - agendaEl.getBoundingClientRect().top);
+
+
+    // Hauteur de l'agenda : toute la journée tient dans l'écran, sans défiler
+    function fitAgendaHeight() {
+      const box = $('#agendaScroll');
+      const top = box.getBoundingClientRect().top + window.scrollY;
+      const h = Math.max(380, Math.round(window.innerHeight - top - 28));
+      box.style.height = h + 'px';
+      return h;
+    }
+    let resizeTimer = null;
+    window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderAgenda, 120); });
+
+    // ---------- Écrire directement dans l'agenda ----------
+    // Clic sur un créneau vide : on tape la tâche, elle est ajoutée à la liste (catégorie devinée) et planifiée.
+    const cue = document.createElement('div');
+    cue.className = 'pointer-events-none absolute left-12 right-1 z-[16] hidden items-center gap-1 rounded-md border border-dashed border-indigo-300 bg-indigo-50/60 px-2 text-[11px] font-medium text-indigo-500';
+    const isEmptySpot = t => !t.closest('[data-plan], .meeting, #quickAdd');
+    agendaEl.addEventListener('mousemove', e => {
+      if (dragLi || dragPlan || $('#quickAdd') || !isEmptySpot(e.target) || isSchoolDay(viewDate)) { cue.style.display = 'none'; return; }
+      const m = Math.floor(minuteAt(e.clientY) / 15) * 15;
+      if (!cue.isConnected) agendaEl.appendChild(cue);
+      cue.style.display = 'flex';
+      cue.style.top = agendaGeo.yAt(m) + 'px';
+      cue.style.height = Math.max(16, agendaGeo.yAt(m + 15) - agendaGeo.yAt(m)) + 'px';
+      cue.textContent = `＋ ${fmtHM(m)} · clic pour écrire`;
+    });
+    agendaEl.addEventListener('mouseleave', () => { cue.style.display = 'none'; });
+
+    agendaEl.addEventListener('click', e => {
+      if (!isEmptySpot(e.target) || e.target.closest('[data-plan-del]') || isSchoolDay(viewDate)) return;
+      const m = Math.floor(minuteAt(e.clientY) / 15) * 15;
+      openQuickAdd(m);
+    });
+    function openQuickAdd(m) {
+      $('#quickAdd')?.remove();
+      cue.style.display = 'none';
+      const wrap = document.createElement('form');
+      wrap.id = 'quickAdd';
+      wrap.className = 'absolute left-12 right-1 z-40 flex items-center gap-1.5 rounded-lg bg-white p-1 shadow-xl ring-2 ring-indigo-300 task-enter';
+      wrap.style.top = Math.max(0, agendaGeo.yAt(m) - 2) + 'px';
+      wrap.innerHTML = `<span class="shrink-0 pl-1 text-[11px] font-semibold tabular-nums text-indigo-500">${fmtHM(m)}</span>
+        <input type="text" maxlength="160" placeholder="Écrire une tâche…" class="min-w-0 flex-1 rounded-md px-1.5 py-1 text-[13px] text-slate-800 outline-none" />
+        <button class="shrink-0 rounded-md bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white">OK</button>`;
+      agendaEl.appendChild(wrap);
+      const input = wrap.querySelector('input');
+      input.focus();
+      let done = false;
+      const finish = save => {
+        if (done) return; done = true;
+        const text = cleanTask(input.value) || input.value.trim();
+        wrap.remove();
+        if (!save || !text) return;
+        const catId = guessCategory(text);
+        const cat = CATEGORIES.find(c => c.id === catId) || CATEGORIES[0];
+        const t = { id: uid(), text, done: false, est: true };
+        applyEstimate(t);
+        tasks[cat.id].push(t);
+        plansOf(viewDate).push({ id: uid(), kind: 'task', taskId: t.id, text, cat: cat.id, start: m, dur: t.dur });
+        saveTasks(); savePlans(); renderCategories(); renderAgenda();
+        toast(`Ajoutée à ${cat.name} et planifiée à ${fmtHM(m)} (${fmtShort(t.dur)})`);
+      };
+      wrap.addEventListener('submit', e => { e.preventDefault(); finish(true); });
+      input.addEventListener('keydown', e => { if (e.key === 'Escape') finish(false); });
+      input.addEventListener('blur', () => setTimeout(() => finish(true), 120));
+      wrap.addEventListener('click', e => e.stopPropagation());
+    }
 
     // Aperçu de l'endroit où la tâche va tomber
     function showGhost(m, dur) {
@@ -901,8 +983,8 @@
         g.className = 'pointer-events-none absolute left-12 right-1 z-30 rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-50/70 px-2 py-1 text-[11px] font-semibold text-indigo-700';
         agendaEl.appendChild(g);
       }
-      g.style.top = (m - agendaGeo.START) * agendaGeo.PX + 'px';
-      g.style.height = dur * agendaGeo.PX + 'px';
+      g.style.top = agendaGeo.yAt(m) + 'px';
+      g.style.height = Math.max(14, agendaGeo.yAt(m + dur) - agendaGeo.yAt(m)) + 'px';
       g.textContent = `${fmtHM(m)} – ${fmtHM(m + dur)}`;
     }
     const hideGhost = () => $('#dropGhost')?.remove();
@@ -975,7 +1057,7 @@
       const y0 = e.clientY, d0 = b.dur;
       const move = ev => {
         b.dur = Math.max(15, snap15(d0 + (ev.clientY - y0) / agendaGeo.PX));
-        el.style.height = b.dur * agendaGeo.PX - 3 + 'px';
+        el.style.height = Math.max(14, agendaGeo.yAt(b.start + b.dur) - agendaGeo.yAt(b.start) - 2) + 'px';
         el.querySelector('[data-time]').textContent = `${fmtHM(b.start)}–${fmtHM(b.start + b.dur)}`;
       };
       const up = () => {
