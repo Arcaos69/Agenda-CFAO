@@ -32,6 +32,7 @@
     li.moved { animation: flash 1s ease; }
     @keyframes flash { 0% { background: #e0e7ff; } 100% { background: transparent; } }
     .lunch-band { background: repeating-linear-gradient(135deg, #fef3c7 0 6px, #fffbeb 6px 12px); }
+    .school-band { background: repeating-linear-gradient(135deg, rgba(226,232,240,.85) 0 8px, rgba(248,250,252,.85) 8px 16px); }
     .off-band { background: repeating-linear-gradient(135deg, #f1f5f9 0 6px, #f8fafc 6px 12px); }
     .ring { transition: stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1); }
     ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 9px; }
@@ -100,7 +101,7 @@
 
     <main class="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <!-- Agenda -->
-      <section class="lg:col-span-4">
+      <section class="min-w-0 lg:col-span-4">
         <div id="agendaCard" class="sticky top-6 rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-soft backdrop-blur transition">
           <div class="mb-3 flex items-center justify-between gap-2">
             <h2 class="text-lg font-bold text-slate-900">Agenda</h2>
@@ -117,11 +118,11 @@
           <!-- Import Outlook -->
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2.5">
             <p id="calStatus" class="min-w-0 flex-1 text-xs text-slate-500">Exemple fictif</p>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <button id="calClear" class="hidden text-xs text-slate-400 underline decoration-dotted hover:text-rose-500">Retirer</button>
-              <button id="syncBtn" hidden class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500">Synchroniser Outlook</button>
-              <label class="cursor-pointer rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700">
-                Importer Outlook (.ics)
+              <button id="syncBtn" hidden class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 whitespace-nowrap">Synchroniser Outlook</button>
+              <label class="cursor-pointer whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700">
+                Importer .ics
                 <input id="icsInput" type="file" accept=".ics,text/calendar" class="hidden" />
               </label>
             </div>
@@ -135,7 +136,7 @@
       </section>
 
       <!-- To-Do -->
-      <section class="lg:col-span-8">
+      <section class="min-w-0 lg:col-span-8">
         <div id="categories" class="grid grid-cols-1 gap-5 md:grid-cols-2"></div>
       </section>
     </main>
@@ -175,6 +176,19 @@
           <button type="submit" class="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-700">Valider</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Fenêtre : supprimer une catégorie -->
+  <div id="catDialog" hidden class="fixed inset-0 z-50">
+    <div data-cat-cancel class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"></div>
+    <div class="relative mx-auto mt-[18vh] w-[min(420px,calc(100%-32px))] rounded-3xl bg-white p-6 shadow-2xl task-enter">
+      <h2 data-title class="text-lg font-bold text-slate-900"></h2>
+      <div data-body class="mt-2 text-sm text-slate-600"></div>
+      <div class="mt-6 flex justify-end gap-2">
+        <button data-cat-cancel class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:border-slate-300">Annuler</button>
+        <button data-confirm class="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500">Supprimer</button>
+      </div>
     </div>
   </div>
 
@@ -218,13 +232,36 @@
     // ---------- Configuration ----------
     const STORAGE_KEY = 'planner.tasks.v1';
 
-    const CATEGORIES = [
-      { id: 'pro-ct', name: 'Pro CT', hint: 'Court terme · urgent', dot: 'bg-indigo-500', soft: 'bg-indigo-50 text-indigo-600', ring: 'focus:ring-indigo-200', check: 'accent-indigo-500', bar: 'from-indigo-500 to-violet-500' },
-      { id: 'pro-lt', name: 'Pro LT', hint: 'Long terme · stratégique', dot: 'bg-sky-500', soft: 'bg-sky-50 text-sky-600', ring: 'focus:ring-sky-200', check: 'accent-sky-500', bar: 'from-sky-500 to-cyan-400' },
-      { id: 'idle', name: 'Si rien à faire', hint: 'Bonus · temps libre', dot: 'bg-amber-500', soft: 'bg-amber-50 text-amber-600', ring: 'focus:ring-amber-200', check: 'accent-amber-500', bar: 'from-amber-400 to-orange-400' },
-      { id: 'perso', name: 'Perso', hint: 'Vie personnelle', dot: 'bg-emerald-500', soft: 'bg-emerald-50 text-emerald-600', ring: 'focus:ring-emerald-200', check: 'accent-emerald-500', bar: 'from-emerald-500 to-teal-400' },
-      { id: 'trade', name: 'App Trade finance', hint: 'Projet applicatif', dot: 'bg-rose-500', soft: 'bg-rose-50 text-rose-600', ring: 'focus:ring-rose-200', check: 'accent-rose-500', bar: 'from-rose-500 to-pink-400', wide: true },
+    // Palette des catégories (classes écrites en entier pour Tailwind)
+    const CAT_COLORS = {
+      indigo: { dot: 'bg-indigo-500', soft: 'bg-indigo-50 text-indigo-600', ring: 'focus:ring-indigo-200', check: 'accent-indigo-500', bar: 'from-indigo-500 to-violet-500' },
+      sky: { dot: 'bg-sky-500', soft: 'bg-sky-50 text-sky-600', ring: 'focus:ring-sky-200', check: 'accent-sky-500', bar: 'from-sky-500 to-cyan-400' },
+      amber: { dot: 'bg-amber-500', soft: 'bg-amber-50 text-amber-600', ring: 'focus:ring-amber-200', check: 'accent-amber-500', bar: 'from-amber-400 to-orange-400' },
+      emerald: { dot: 'bg-emerald-500', soft: 'bg-emerald-50 text-emerald-600', ring: 'focus:ring-emerald-200', check: 'accent-emerald-500', bar: 'from-emerald-500 to-teal-400' },
+      rose: { dot: 'bg-rose-500', soft: 'bg-rose-50 text-rose-600', ring: 'focus:ring-rose-200', check: 'accent-rose-500', bar: 'from-rose-500 to-pink-400' },
+      violet: { dot: 'bg-violet-500', soft: 'bg-violet-50 text-violet-600', ring: 'focus:ring-violet-200', check: 'accent-violet-500', bar: 'from-violet-500 to-fuchsia-400' },
+      teal: { dot: 'bg-teal-500', soft: 'bg-teal-50 text-teal-600', ring: 'focus:ring-teal-200', check: 'accent-teal-500', bar: 'from-teal-500 to-emerald-400' },
+      orange: { dot: 'bg-orange-500', soft: 'bg-orange-50 text-orange-600', ring: 'focus:ring-orange-200', check: 'accent-orange-500', bar: 'from-orange-500 to-amber-400' },
+      fuchsia: { dot: 'bg-fuchsia-500', soft: 'bg-fuchsia-50 text-fuchsia-600', ring: 'focus:ring-fuchsia-200', check: 'accent-fuchsia-500', bar: 'from-fuchsia-500 to-pink-400' },
+      slate: { dot: 'bg-slate-500', soft: 'bg-slate-100 text-slate-600', ring: 'focus:ring-slate-200', check: 'accent-slate-600', bar: 'from-slate-500 to-slate-400' },
+    };
+    const CATS_KEY = 'planner.categories.v1';
+    const DEFAULT_CATS = [
+      { id: 'pro-ct', name: 'Pro CT', hint: 'Court terme · urgent', color: 'indigo' },
+      { id: 'pro-lt', name: 'Pro LT', hint: 'Long terme · stratégique', color: 'sky' },
+      { id: 'idle', name: 'Si rien à faire', hint: 'Bonus · temps libre', color: 'amber' },
+      { id: 'perso', name: 'Perso', hint: 'Vie personnelle', color: 'emerald' },
+      { id: 'trade', name: 'App Trade finance', hint: 'Projet applicatif', color: 'rose' },
     ];
+    const decorate = c => ({ ...c, ...(CAT_COLORS[c.color] || CAT_COLORS.slate) });
+    let CATEGORIES;
+    try {
+      const saved = JSON.parse(localStorage.getItem(CATS_KEY));
+      CATEGORIES = (Array.isArray(saved) && saved.length ? saved : DEFAULT_CATS).map(decorate);
+    } catch (e) { CATEGORIES = DEFAULT_CATS.map(decorate); }
+    function saveCategories() {
+      try { localStorage.setItem(CATS_KEY, JSON.stringify(CATEGORIES.map(({ id, name, hint, color }) => ({ id, name, hint, color })))); } catch (e) { /* ignore */ }
+    }
 
     // Fausses réunions type Outlook
     const MEETINGS = [
@@ -253,17 +290,19 @@
         if (raw) {
           const data = JSON.parse(raw);
           CATEGORIES.forEach(c => { if (!Array.isArray(data[c.id])) data[c.id] = []; });
+          Object.keys(data).forEach(k => { if (!CATEGORIES.some(c => c.id === k)) delete data[k]; });
           return data;
         }
       } catch (e) { /* stockage indisponible */ }
       // Première ouverture : quelques exemples
-      return {
+      const ex = {
         'pro-ct': [{ id: uid(), text: 'Préparer la revue des LC', done: false }],
         'pro-lt': [{ id: uid(), text: 'Plan de formation Q1', done: false }],
         'idle': [{ id: uid(), text: 'Trier la boîte mail', done: false }],
         'perso': [{ id: uid(), text: 'Sport 19h', done: false }],
         'trade': [{ id: uid(), text: 'Spécifier le module de suivi des garanties', done: false }],
       };
+      return Object.fromEntries(CATEGORIES.map(c => [c.id, ex[c.id] || []]));
     }
     function saveTasks() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); } catch (e) { /* ignore */ }
@@ -316,8 +355,17 @@
       else if (t < le) t = le;
       return t + rem;
     }
+    // Journée d'école : événement « École / Cours / Alternance… » sur la journée (ou d'au moins 4 h)
+    const SCHOOL_RE = /[ée]cole|school|\bcours\b|alternance|campus|universit|fac\b|partiel|examen/i;
+    function schoolEvent(day) {
+      if (typeof calendar === 'undefined' || !calendar) return null;
+      return occurrencesOn(day).find(e => SCHOOL_RE.test(e.title) && (e.allDay || e.end - e.start >= 4 * 3600e3)) || null;
+    }
+    const isSchoolDay = day => !!schoolEvent(day);
+
     // Fenêtre de travail d'un jour (minutes depuis minuit) ou null
     function workWindow(day) {
+      if (isSchoolDay(day)) return null;
       if (dateKey(day) === dateKey(new Date())) {
         if (arrival?.off) return null;
         if (!arrival && !isWeekday(day)) return null;
@@ -332,6 +380,7 @@
     let leaveToastShown = false;
     function updateDayCard() {
       const top = $('#dayCardTop'), main = $('#dayCardMain'), bar = $('#dayCardBar');
+      if (isSchoolDay(new Date()) && !arrival?.time) { top.textContent = 'Aujourd’hui'; main.textContent = 'Journée école 🎓'; bar.style.width = '0%'; return; }
       if (arrival?.off) { top.textContent = 'Aujourd’hui'; main.textContent = 'Pas au bureau'; bar.style.width = '0%'; return; }
       if (!arrival) { top.textContent = 'Journée'; main.textContent = 'Saisir mon arrivée'; bar.style.width = '0%'; return; }
       const a = toMin(arrival.time), l = leaveAt(a), n = nowMin();
@@ -541,6 +590,7 @@
       const diff = dayDiff(new Date(), day);
       const label = diff === 0 ? 'Aujourd’hui' : diff === 1 ? 'Demain' : day.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
       $('#dayLabel').textContent = label;
+      $('#agendaCard').classList.toggle('bg-slate-50', isSchoolDay(day));
 
       const imported = !!calendar;
       const all = imported ? occurrencesOn(day) : demoOn(day);
@@ -630,7 +680,17 @@
           ${compact ? '' : `<p class="truncate text-xs opacity-70">${s} – ${en}${e.place ? ' · ' + esc(e.place) : ''}</p>`}
         </div>`;
       });
-      if (!timed.length) html += `<div class="absolute inset-x-12 top-1/3 text-center text-sm text-slate-400">Aucune réunion — journée libre ✨</div>`;
+      const school = schoolEvent(day);
+      if (school) {
+        html += `<div class="school-band absolute inset-y-0 left-11 right-0 z-20 rounded-xl"></div>
+          <div class="absolute inset-x-12 top-10 z-30 flex justify-center">
+            <div class="rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 text-center shadow-soft">
+              <p class="text-2xl">🎓</p>
+              <p class="mt-1 text-sm font-bold text-slate-800">Journée école</p>
+              <p class="max-w-[14rem] truncate text-xs text-slate-400">${esc(school.title)} · pas de travail à planifier</p>
+            </div>
+          </div>`;
+      } else if (!timed.length) html += `<div class="absolute inset-x-12 top-1/3 text-center text-sm text-slate-400">Aucune réunion — journée libre ✨</div>`;
       el.innerHTML = html;
 
       // Résumé : temps en réunion pendant les heures de travail (pause déduite)
@@ -643,9 +703,15 @@
         total++; busy += covered[m];
       }
       const fmt = min => `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, '0')}`;
-      $('#agendaSummary').innerHTML = [
-        ['Réunions', timed.length], ['En réunion', fmt(busy)], [win ? 'Libre (travail)' : 'Libre', fmt(total - busy)],
-      ].map(([l, v]) => `<div class="rounded-xl bg-slate-50 py-2"><p class="text-base font-bold text-slate-900">${v}</p><p class="text-[11px] text-slate-400">${l}</p></div>`).join('');
+      $('#agendaSummary').innerHTML = (school
+        ? [['Journée', 'École'], ['Travail', '—'], ['Réunions', timed.length]]
+        : [['Réunions', timed.length], ['En réunion', fmt(busy)], [win ? 'Libre (travail)' : 'Libre', fmt(total - busy)]]
+      ).map(([l, v]) => `<div class="rounded-xl bg-slate-50 py-2"><p class="text-base font-bold text-slate-900">${v}</p><p class="text-[11px] text-slate-400">${l}</p></div>`).join('');
+    }
+
+    function afterCalendarChange() {
+      updateDayCard();
+      if (isSchoolDay(new Date()) && !arrival) closeArrival();
     }
 
     function importFile(file) {
@@ -656,7 +722,7 @@
         if (!events.length) { toast('Aucun événement trouvé dans ce fichier'); return; }
         calendar = { importedAt: Date.now(), name: file.name.replace(/\.ics$/i, ''), events };
         try { localStorage.setItem(CAL_KEY, JSON.stringify(calendar)); } catch (e) { toast('Import ok, mais non mémorisé (stockage plein)'); }
-        renderAgenda();
+        renderAgenda(); afterCalendarChange();
         toast(`${events.length} événements Outlook importés`);
       };
       reader.readAsText(file);
@@ -725,7 +791,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
         }));
         calendar = { importedAt: Date.now(), name: 'synchro auto', auto: true, events };
         try { localStorage.setItem(CAL_KEY, JSON.stringify(calendar)); } catch (e) { /* ignore */ }
-        renderAgenda();
+        renderAgenda(); afterCalendarChange();
         toast(`Outlook synchronisé · ${events.length} événements`);
       } catch (err) {
         toast('Synchro Outlook impossible');
@@ -783,17 +849,23 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
 
     // ---------- To-Do ----------
     function renderCategories() {
-      $('#categories').innerHTML = CATEGORIES.map(c => `
-        <article data-card="${c.id}" class="${c.wide ? 'md:col-span-2' : ''} group/card flex flex-col rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-soft backdrop-blur transition hover:border-slate-300">
-          <div class="mb-3 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-              <span class="h-2.5 w-2.5 rounded-full ${c.dot}"></span>
-              <div>
-                <h3 class="font-bold leading-tight text-slate-900">${c.name}</h3>
-                <p class="text-xs text-slate-400">${c.hint}</p>
+      const odd = CATEGORIES.length % 2 === 1;
+      $('#categories').innerHTML = CATEGORIES.map((c, i) => `
+        <article data-card="${c.id}" class="${odd && i === CATEGORIES.length - 1 ? 'md:col-span-2' : ''} group/card flex min-w-0 flex-col rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-soft backdrop-blur transition hover:border-slate-300">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <button data-color="${c.id}" title="Changer la couleur" class="h-3 w-3 shrink-0 rounded-full ${c.dot} ring-offset-2 transition hover:ring-2 hover:ring-slate-300"></button>
+              <div class="min-w-0">
+                <h3 data-cat-name="${c.id}" title="Double-clic pour renommer" class="truncate rounded font-bold leading-tight text-slate-900 outline-none">${esc(c.name)}</h3>
+                <p data-cat-hint="${c.id}" title="Double-clic pour modifier" class="truncate rounded text-xs text-slate-400 outline-none">${esc(c.hint || 'Double-clic pour ajouter une description')}</p>
               </div>
             </div>
-            <span data-count="${c.id}" class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${c.soft}">0</span>
+            <div class="flex shrink-0 items-center gap-1">
+              <button data-cat-del="${c.id}" aria-label="Supprimer la catégorie" title="Supprimer la catégorie" class="rounded-lg p-1 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-500 focus:opacity-100 group-hover/card:opacity-100">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>
+              </button>
+              <span data-count="${c.id}" class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${c.soft}">0</span>
+            </div>
           </div>
           <div class="mb-3 h-1 overflow-hidden rounded-full bg-slate-100">
             <div data-bar="${c.id}" class="h-full w-0 rounded-full bg-gradient-to-r ${c.bar} transition-all duration-500"></div>
@@ -806,15 +878,113 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
               <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             </button>
           </form>
-        </article>`).join('');
+        </article>`).join('') + `
+        <form id="newCatForm" class="md:col-span-2 flex flex-wrap items-center gap-3 rounded-3xl border-2 border-dashed border-slate-200 bg-white/50 p-4 transition focus-within:border-indigo-300 hover:border-slate-300">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </span>
+          <input id="newCatName" type="text" maxlength="40" placeholder="Nouvelle catégorie…" autocomplete="off"
+            class="min-w-[10rem] flex-1 rounded-xl border border-transparent bg-transparent px-2 py-2 text-sm font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400 focus:border-slate-200 focus:bg-white" />
+          <div id="newCatColors" class="flex flex-wrap items-center gap-1.5">
+            ${Object.entries(CAT_COLORS).map(([k, v]) => `<button type="button" data-pick="${k}" aria-label="${k}" class="h-5 w-5 rounded-full ${v.dot} ring-offset-2 transition hover:scale-110 ${k === newCatColor ? 'ring-2 ring-slate-400' : ''}"></button>`).join('')}
+          </div>
+          <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700">Créer</button>
+        </form>`;
 
       CATEGORIES.forEach(c => {
+        if (!Array.isArray(tasks[c.id])) tasks[c.id] = [];
         tasks[c.id].forEach(t => $(`[data-list="${c.id}"]`).appendChild(taskEl(c, t, false)));
         $(`[data-form="${c.id}"]`).addEventListener('submit', e => { e.preventDefault(); addTask(c); });
         setupDropZone($(`[data-card="${c.id}"]`), $(`[data-list="${c.id}"]`));
+        editableText($(`[data-cat-name="${c.id}"]`), () => c.name, v => { c.name = v; });
+        editableText($(`[data-cat-hint="${c.id}"]`), () => c.hint, v => { c.hint = v; }, true);
+        $(`[data-cat-del="${c.id}"]`).addEventListener('click', () => askDeleteCategory(c));
+        $(`[data-color="${c.id}"]`).addEventListener('click', () => {
+          const keys = Object.keys(CAT_COLORS);
+          c.color = keys[(keys.indexOf(c.color) + 1) % keys.length];
+          Object.assign(c, CAT_COLORS[c.color]);
+          saveCategories(); renderCategories();
+        });
       });
+      $('#newCatColors').addEventListener('click', e => {
+        const b = e.target.closest('[data-pick]');
+        if (!b) return;
+        newCatColor = b.dataset.pick;
+        $('#newCatColors').querySelectorAll('[data-pick]').forEach(x => x.classList.toggle('ring-2', x === b));
+        $('#newCatColors').querySelectorAll('[data-pick]').forEach(x => x.classList.toggle('ring-slate-400', x === b));
+      });
+      $('#newCatForm').addEventListener('submit', e => { e.preventDefault(); addCategory(); });
       updateStats();
     }
+
+    // Double-clic pour modifier un nom ou une description de catégorie
+    function editableText(el, get, set, allowEmpty = false) {
+      el.addEventListener('dblclick', () => {
+        const before = get() || '';
+        el.contentEditable = 'true';
+        el.textContent = before;
+        el.classList.add('bg-white', 'ring-2', 'ring-indigo-200', 'px-1');
+        el.focus();
+        const r = document.createRange(); r.selectNodeContents(el);
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        el.onkeydown = e => {
+          if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+          if (e.key === 'Escape') { el.textContent = before; el.blur(); }
+        };
+        el.addEventListener('blur', () => {
+          el.contentEditable = 'false';
+          el.classList.remove('bg-white', 'ring-2', 'ring-indigo-200', 'px-1');
+          const v = el.textContent.replace(/\s+/g, ' ').trim().slice(0, 60);
+          if (v || allowEmpty) set(v);
+          saveCategories(); renderCategories();
+        }, { once: true });
+      });
+    }
+
+    let newCatColor = Object.keys(CAT_COLORS).find(k => !CATEGORIES.some(c => c.color === k)) || 'indigo';
+    function addCategory() {
+      const input = $('#newCatName');
+      const name = input.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) { input.focus(); return; }
+      const c = decorate({ id: 'c-' + uid(), name, hint: '', color: newCatColor });
+      CATEGORIES.push(c);
+      tasks[c.id] = [];
+      newCatColor = Object.keys(CAT_COLORS).find(k => !CATEGORIES.some(x => x.color === k)) || 'indigo';
+      saveCategories(); saveTasks(); renderCategories();
+      toast(`Catégorie « ${name} » créée`);
+      $(`[data-card="${c.id}"]`).classList.add("task-enter");
+      $(`[data-input="${c.id}"]`).focus();
+    }
+
+    // Suppression : fenêtre de confirmation dans la page (déplacer ou supprimer les tâches)
+    function askDeleteCategory(c) {
+      if (CATEGORIES.length <= 1) { toast('Il faut garder au moins une catégorie'); return; }
+      const n = tasks[c.id].length;
+      const others = CATEGORIES.filter(o => o.id !== c.id);
+      const dlg = $('#catDialog');
+      dlg.querySelector('[data-title]').textContent = `Supprimer « ${c.name} » ?`;
+      dlg.querySelector('[data-body]').innerHTML = n
+        ? `<p>Cette catégorie contient <strong>${n} tâche${n > 1 ? 's' : ''}</strong>.</p>
+           <label class="mt-3 flex items-center gap-2"><input type="radio" name="catFate" value="move" checked class="accent-slate-900" /> Les déplacer vers
+             <select id="catMoveTo" class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-sm">${others.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select></label>
+           <label class="mt-2 flex items-center gap-2"><input type="radio" name="catFate" value="drop" class="accent-rose-500" /> Les supprimer aussi</label>`
+        : '<p>Cette catégorie est vide.</p>';
+      dlg.hidden = false;
+      dlg.querySelector('[data-confirm]').onclick = () => {
+        const fate = dlg.querySelector('input[name=catFate]:checked')?.value;
+        if (n && fate === 'move') {
+          const to = $('#catMoveTo').value;
+          tasks[to].push(...tasks[c.id]);
+        }
+        delete tasks[c.id];
+        CATEGORIES = CATEGORIES.filter(o => o.id !== c.id);
+        dlg.hidden = true;
+        saveCategories(); saveTasks(); renderCategories();
+        toast(`Catégorie « ${c.name} » supprimée`);
+      };
+    }
+    document.querySelectorAll('[data-cat-cancel]').forEach(el => el.addEventListener('click', () => { $('#catDialog').hidden = true; }));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#catDialog').hidden = true; });
 
     function taskEl(cat, t, animate = true) {
       const li = document.createElement('li');
@@ -950,7 +1120,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       const from = li.closest('[data-list]').dataset.list;
       moveMenu.innerHTML = `<p class="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-slate-400">Déplacer vers</p>` +
         CATEGORIES.filter(c => c.id !== from).map(c =>
-          `<button data-to="${c.id}" class="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"><span class="h-2.5 w-2.5 rounded-full ${c.dot}"></span>${c.name}</button>`).join('');
+          `<button data-to="${c.id}" class="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"><span class="h-2.5 w-2.5 rounded-full ${c.dot}"></span>${esc(c.name)}</button>`).join('');
       moveMenu.hidden = false;
       const r = btn.getBoundingClientRect();
       const top = r.bottom + 6 + moveMenu.offsetHeight > innerHeight ? r.top - moveMenu.offsetHeight - 6 : r.bottom + 6;
@@ -1021,17 +1191,22 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
     renderAgenda();
     renderCategories();
     updateDayCard();
-    if (!arrival && isWeekday(new Date())) openArrival();
+    if (!arrival && isWeekday(new Date()) && !isSchoolDay(new Date())) openArrival();
 
     // ---------- Coller un texte : découpe, réécriture et tri des tâches ----------
-    const CAT_IDS = CATEGORIES.map(c => c.id);
     const KEYWORDS = [
       ['trade', /\bapp(?:li(?:cation)?)?\b|\bdev\b|bug|sprint|spec|maquette|recette|mise en prod|fonctionnalit|d[ée]ploie|\bux\b|\bui\b/i],
       ['perso', /sport|gym|salle de sport|m[ée]decin|dentiste|docteur|courses|maman|papa|famille|enfant|anniv|perso|appart|loyer|imp[oô]ts|vacances|amis|resto|coiffeur|pressing|voiture|garage/i],
       ['idle', /si (j'ai )?le temps|quand j'ai le temps|bonus|lire|veille|trier|ranger|classer|nettoyer|archiver|un jour|[ée]ventuellement/i],
       ['pro-lt', /strat[ée]g|long terme|plan d['e ]|formation|roadmap|objectif|budget|process|am[ée]liorer|r[ée]fl[ée]chir|vision|trimestre|\bq[1-4]\b|20\d\d|carri[èe]re|projet/i],
     ];
-    const guessCategory = t => (KEYWORDS.find(([, re]) => re.test(t)) || ['pro-ct'])[0];
+    function guessCategory(t) {
+      const low = t.toLowerCase();
+      const byName = CATEGORIES.find(c => c.name.length > 2 && low.includes(c.name.toLowerCase()));
+      if (byName) return byName.id;
+      const kw = KEYWORDS.find(([id, re]) => re.test(t) && CATEGORIES.some(c => c.id === id));
+      return kw ? kw[0] : CATEGORIES[0].id;
+    }
 
     function cleanTask(t) {
       t = t.replace(/^\s*(?:[-*•·>]+|\d+[.)]|\[[ x]?\]|☐|☑|✓)\s*/i, '')
@@ -1054,7 +1229,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
 
     async function aiSplit(text) {
       const sample = await window.claude.use('sample');
-      const cats = CATEGORIES.map(c => `- "${c.id}" = ${c.name} (${c.hint})`).join('\n');
+      const cats = CATEGORIES.map(c => `- "${c.id}" = ${c.name}${c.hint ? ` (${c.hint})` : ''}`).join('\n');
       const prompt = `Tu es un assistant d'organisation. Voici un texte en vrac (mail, notes, liste).
 1. Repère chaque tâche à faire (une phrase peut en contenir plusieurs : sépare-les ; ignore ce qui n'est pas une tâche).
 2. Réécris chaque tâche en français, claire et courte : un verbe à l'infinitif en tête, les noms, dates et montants conservés, sans fautes.
@@ -1069,7 +1244,7 @@ ${text}
       const res = await sample.json(prompt);
       if (!Array.isArray(res)) throw { code: 'invalid_json' };
       return res.filter(r => r && typeof r.text === 'string' && r.text.trim().length > 2)
-        .map(r => ({ text: r.text.trim().slice(0, 200), category: CAT_IDS.includes(r.category) ? r.category : guessCategory(r.text) }));
+        .map(r => ({ text: r.text.trim().slice(0, 200), category: CATEGORIES.some(c => c.id === r.category) ? r.category : guessCategory(r.text) }));
     }
 
     const modal = $('#pasteModal');
@@ -1090,9 +1265,9 @@ ${text}
     $('#pasteBack').addEventListener('click', () => showStep(1));
 
     function renderProposals() {
-      const opts = id => CATEGORIES.map(c => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${c.name}</option>`).join('');
+      const opts = id => CATEGORIES.map(c => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
       $('#pasteList').innerHTML = proposals.map((p, i) => {
-        const cat = CATEGORIES.find(c => c.id === p.category);
+        const cat = CATEGORIES.find(c => c.id === p.category) || CATEGORIES[0];
         return `<li class="task-enter flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 p-2 sm:flex-nowrap">
           <input type="checkbox" data-i="${i}" data-f="on" ${p.on ? 'checked' : ''} class="ml-1 h-[18px] w-[18px] shrink-0 accent-slate-900" />
           <span class="h-2.5 w-2.5 shrink-0 rounded-full ${cat.dot}"></span>
@@ -1136,7 +1311,7 @@ ${text}
     $('#pasteAdd').addEventListener('click', () => {
       const chosen = proposals.filter(p => p.on && p.text.trim());
       chosen.forEach(p => {
-        const cat = CATEGORIES.find(c => c.id === p.category);
+        const cat = CATEGORIES.find(c => c.id === p.category) || CATEGORIES[0];
         const t = { id: uid(), text: p.text.trim(), done: false };
         tasks[cat.id].push(t);
         $(`[data-list="${cat.id}"]`).appendChild(taskEl(cat, t));
