@@ -138,6 +138,10 @@
 
       <!-- To-Do -->
       <section class="min-w-0 lg:col-span-8">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <p id="todoTotal" class="text-sm text-slate-500"></p>
+          <button id="estimateAI" hidden class="rounded-xl border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-indigo-300">✦ Estimer les durées avec Claude</button>
+        </div>
         <div id="categories" class="grid grid-cols-1 gap-5 md:grid-cols-2"></div>
       </section>
     </main>
@@ -311,6 +315,31 @@
     function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
     let tasks = loadTasks();
+
+    // ---------- Estimation du temps de chaque tâche ----------
+    // Le premier verbe/mot-clé reconnu dans la tâche donne l'ordre de grandeur ; « rapide », « complet »… ajustent.
+    const DURATION_RULES = [
+      [/\b(appel(?:er|le)?|t[ée]l[ée]phoner|relanc(?:er|e)|r[ée]server|envoy(?:er|e)|transf[ée]rer|imprimer|signer|payer|confirmer|prendre (?:un )?rdv|rdv|sms|caler)\b/i, 15],
+      [/\b(r[ée]pondre|mails?|e-?mails?|v[ée]rifier|checker|regarder|lire|trier|classer|ranger|valider)\b/i, 20],
+      [/\b(r[ée]union|point|call|comit[ée]|faire le point|organiser|planifier)\b/i, 30],
+      [/\b(pr[ée]parer|r[ée]diger|[ée]crire|analyser|revue|revoir|mettre [àa] jour|mise [àa] jour|corriger|bug|tester|tests?|maquette|synth[èe]se|compte[- ]rendu|reporting|pr[ée]sentation|slides?|deck|former)\b/i, 60],
+      [/\b(sp[ée]cifi(?:er|cation)|d[ée]velopper|coder|concevoir|construire|refondre|plan|strat[ée]gi\w*|formation|business plan|budget|audit|dossier complet|projet)\b/i, 90],
+    ];
+    function estimateDuration(text) {
+      let best = null;
+      DURATION_RULES.forEach(([re, min]) => {
+        const m = text.match(re);
+        if (m && (best === null || m.index < best.index)) best = { index: m.index, min };
+      });
+      let d = best ? best.min : 30;
+      if (/\b(rapide(?:ment)?|vite|petit|juste|vite fait|2 min)\b/i.test(text)) d = Math.max(10, d / 2);
+      if (/\b(gros|grosse|complet|compl[èe]te|tout|toute|enti[èe]re?|approfondi|en d[ée]tail)\b/i.test(text)) d *= 1.5;
+      return Math.max(5, Math.round(d / 5) * 5);
+    }
+    // Tâches déjà existantes sans durée : estimation automatique
+    Object.values(tasks).forEach(list => list.forEach(t => { if (!t.dur) { t.dur = estimateDuration(t.text); t.est = true; } }));
+    const fmtShort = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? pad2(m % 60) : ''}`;
+    const DUR_PRESETS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
 
     // ---------- Utilitaires ----------
     const $ = sel => document.querySelector(sel);
@@ -915,7 +944,7 @@
       const up = () => {
         window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
         b.auto = false;
-        const f = findTask(b.taskId); if (f) f.t.dur = b.dur; // durée retenue pour la prochaine fois
+        const f = findTask(b.taskId); if (f) { f.t.dur = b.dur; f.t.est = false; } // durée retenue pour la prochaine fois
         savePlans(); saveTasks(); renderAgenda();
       };
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
@@ -1283,6 +1312,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
         </span>
         <input type="checkbox" ${t.done ? 'checked' : ''} class="h-[18px] w-[18px] shrink-0 cursor-pointer rounded ${cat.check}" />
         <span data-label title="Double-clic pour modifier" class="flex-1 rounded px-1 text-sm outline-none transition ${t.done ? 'text-slate-400 line-through' : 'text-slate-700'}">${esc(t.text)}</span>
+        <button data-dur></button>
         <span data-badge hidden title="Planifiée dans l’agenda" class="shrink-0 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-indigo-600"></span>
         <button data-move aria-label="Déplacer vers…" title="Déplacer vers…" class="rounded-lg p-1 text-slate-300 opacity-0 transition hover:bg-indigo-50 hover:text-indigo-500 focus:opacity-100 group-hover:opacity-100">
           <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>
@@ -1301,6 +1331,9 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       });
       li.querySelector('[data-del]').addEventListener('click', () => removeTask(li.closest('[data-list]').dataset.list, t.id, li));
       li.querySelector('[data-move]').addEventListener('click', e => { e.stopPropagation(); openMoveMenu(li, e.currentTarget); });
+      const durBtn = li.querySelector('[data-dur]');
+      paintDur(durBtn, t);
+      durBtn.addEventListener('click', e => { e.stopPropagation(); openDurMenu(t, durBtn); });
 
       // Double-clic : modifier le texte
       label.addEventListener('dblclick', () => {
@@ -1337,6 +1370,72 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       li.addEventListener('dragend', endDrag);
       return li;
     }
+
+
+    // ----- Durée d'une tâche : pastille cliquable + menu de choix -----
+    function paintDur(btn, t) {
+      btn.textContent = (t.est ? '~' : '') + fmtShort(t.dur || 30);
+      btn.title = t.est ? 'Durée estimée · clic pour ajuster' : 'Durée choisie · clic pour ajuster';
+      btn.className = `shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums transition ${t.est ? 'text-slate-400 ring-1 ring-inset ring-slate-200 hover:text-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`;
+    }
+    const durMenu = document.createElement('div');
+    durMenu.hidden = true;
+    durMenu.className = 'fixed z-50 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl task-enter';
+    document.body.appendChild(durMenu);
+    function openDurMenu(t, btn) {
+      durMenu.innerHTML = `<p class="px-1 pb-1.5 text-[11px] font-medium text-slate-400">Temps nécessaire${t.est ? ' · estimé à ' + fmtShort(t.dur) : ''}</p>
+        <div class="grid grid-cols-4 gap-1">${DUR_PRESETS.map(m => `<button data-min="${m}" class="rounded-lg px-1 py-1.5 text-xs font-semibold tabular-nums ${m === t.dur ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}">${fmtShort(m)}</button>`).join('')}</div>
+        <form class="mt-2 flex items-center gap-1.5 border-t border-slate-100 pt-2">
+          <input type="number" min="5" max="600" step="5" placeholder="Autre" class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-indigo-300" />
+          <span class="text-xs text-slate-400">min</span>
+          <button class="rounded-lg bg-slate-900 px-2 py-1 text-xs font-semibold text-white">OK</button>
+        </form>`;
+      durMenu.hidden = false;
+      const r = btn.getBoundingClientRect();
+      const top = r.bottom + 6 + durMenu.offsetHeight > innerHeight ? r.top - durMenu.offsetHeight - 6 : r.bottom + 6;
+      durMenu.style.top = Math.max(8, top) + 'px';
+      durMenu.style.left = Math.max(8, Math.min(innerWidth - durMenu.offsetWidth - 8, r.right - durMenu.offsetWidth)) + 'px';
+      const apply = m => {
+        if (!(m >= 5)) return;
+        t.dur = Math.min(600, Math.round(m / 5) * 5); t.est = false;
+        durMenu.hidden = true;
+        paintDur(btn, t); saveTasks(); updateStats();
+      };
+      durMenu.onclick = e => { const b = e.target.closest('[data-min]'); if (b) apply(+b.dataset.min); };
+      durMenu.querySelector('form').onsubmit = e => { e.preventDefault(); apply(+durMenu.querySelector('input').value); };
+    }
+    document.addEventListener('click', e => { if (!durMenu.hidden && !durMenu.contains(e.target) && !e.target.closest('[data-dur]')) durMenu.hidden = true; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') durMenu.hidden = true; });
+    window.addEventListener('scroll', () => { durMenu.hidden = true; }, { passive: true });
+
+    // ----- Ré-estimer avec Claude les durées encore estimées -----
+    async function estimateWithClaude() {
+      const list = [];
+      CATEGORIES.forEach(c => (tasks[c.id] || []).forEach(t => { if (!t.done && t.est) list.push({ t, c }); }));
+      if (!list.length) { toast('Aucune durée estimée à revoir (les durées choisies à la main sont gardées)'); return; }
+      const btn = $('#estimateAI'), label = btn.textContent;
+      btn.textContent = 'Claude estime…'; btn.disabled = true;
+      try {
+        const sample = await window.claude.use('sample');
+        const prompt = `Estime de façon réaliste le temps nécessaire (en minutes, multiple de 5, entre 5 et 480) pour chaque tâche professionnelle ou personnelle ci-dessous, pour une personne qui travaille en trade finance (crédit documentaire, garanties) et développe une application.
+Réponds uniquement avec un tableau JSON, par exemple : [{"i":0,"minutes":30}]
+
+${list.map(({ t, c }, i) => `${i}. [${c.name}] ${t.text}`).join('\n')}`;
+        const res = await sample.json(prompt);
+        let n = 0;
+        (Array.isArray(res) ? res : []).forEach(r => {
+          const item = list[r?.i], m = +r?.minutes;
+          if (!item || !(m >= 5)) return;
+          item.t.dur = Math.min(480, Math.round(m / 5) * 5); n++;
+        });
+        saveTasks(); renderCategories();
+        toast(`${n} durée${n > 1 ? 's' : ''} estimée${n > 1 ? 's' : ''} par Claude`);
+      } catch (err) {
+        toast(err?.code === 'not_granted' ? 'Claude non autorisé' : 'Estimation impossible pour le moment');
+      } finally { btn.textContent = label; btn.disabled = false; }
+    }
+    $('#estimateAI').addEventListener('click', estimateWithClaude);
+    (async () => { if (await window.claude?.use?.('sample').catch(() => null)) $('#estimateAI').hidden = false; })();
 
     // ----- Déplacement des tâches entre catégories -----
     let dragLi = null, dropBefore = null;
@@ -1423,7 +1522,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       const input = $(`[data-input="${cat.id}"]`);
       const text = input.value.trim();
       if (!text) { input.focus(); return; }
-      const t = { id: uid(), text, done: false };
+      const t = { id: uid(), text, done: false, dur: estimateDuration(text), est: true };
       tasks[cat.id].push(t);
       $(`[data-list="${cat.id}"]`).appendChild(taskEl(cat, t));
       input.value = '';
@@ -1443,14 +1542,17 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
 
     function updateStats() {
       if (typeof refreshPlanBadges === 'function') refreshPlanBadges();
-      let total = 0, done = 0;
+      let total = 0, done = 0, restMin = 0;
       CATEGORIES.forEach(c => {
         const list = tasks[c.id], d = list.filter(t => t.done).length;
         total += list.length; done += d;
-        $(`[data-count="${c.id}"]`).textContent = list.length - d;
+        const left = list.filter(t => !t.done), mins = left.reduce((a, t) => a + (t.dur || 30), 0);
+        restMin += c.name.match(/perso/i) ? 0 : mins;
+        $(`[data-count="${c.id}"]`).textContent = left.length ? `${left.length} · ${fmtShort(mins)}` : '0';
         $(`[data-bar="${c.id}"]`).style.width = list.length ? (d / list.length * 100) + '%' : '0%';
       });
       $('#progressText').textContent = `${done} / ${total}`;
+      $('#todoTotal').innerHTML = `Reste à faire (hors perso) : <strong class="text-slate-800">${fmtShort(restMin)}</strong> · durées en <span class="text-slate-400">~gris</span> = estimées, clic pour ajuster`;
       $('#ring').style.strokeDashoffset = 100.5 - (total ? done / total : 0) * 100.5;
     }
 
@@ -1499,7 +1601,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       text.split(/\r?\n/).forEach(line => {
         if (!line.trim() || /^\s*(?:salut|bonjour|hello|coucou|merci|cordialement|bonne (?:soir[ée]e|journ[ée]e)|bises)\b/i.test(line) || /:\s*$/.test(line)) return;
         line.split(/;|\s+\+\s+|(?<=[.!?])\s+(?=[A-ZÀ-Ý])|,?\s+(?:puis|et ensuite|et aussi|ensuite)\s+|\s+et\s+(?=[a-zà-ÿ]+(?:er|ir|re)\b)|,\s+(?:et\s+)?(?=(?:penser|ne pas oublier|faire|appeler|envoyer|relancer|pr[ée]parer|r[ée]server|acheter|lire|valider|v[ée]rifier|finir|terminer|prendre|organiser|mettre|caler|planifier)\b)/i)
-          .forEach(p => { const c = cleanTask(p || ''); if (c.length > 2) parts.push({ text: c, category: guessCategory(p) }); });
+          .forEach(p => { const c = cleanTask(p || ''); if (c.length > 2) parts.push({ text: c, category: guessCategory(p), dur: estimateDuration(c) }); });
       });
       return parts.filter((p, i) => parts.findIndex(q => q.text === p.text) === i);
     }
@@ -1512,7 +1614,8 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
 2. Réécris chaque tâche en français, claire et courte : un verbe à l'infinitif en tête, les noms, dates et montants conservés, sans fautes.
 3. Classe chaque tâche dans une seule catégorie :
 ${cats}
-Réponds uniquement avec un tableau JSON, par exemple : [{"text":"Relancer Karim sur la LC Sénégal","category":"pro-ct"}]
+4. Estime le temps réaliste de chaque tâche en minutes (multiple de 5).
+Réponds uniquement avec un tableau JSON, par exemple : [{"text":"Relancer Karim sur la LC Sénégal","category":"pro-ct","minutes":15}]
 
 Texte :
 """
@@ -1521,7 +1624,7 @@ ${text}
       const res = await sample.json(prompt);
       if (!Array.isArray(res)) throw { code: 'invalid_json' };
       return res.filter(r => r && typeof r.text === 'string' && r.text.trim().length > 2)
-        .map(r => ({ text: r.text.trim().slice(0, 200), category: CATEGORIES.some(c => c.id === r.category) ? r.category : guessCategory(r.text) }));
+        .map(r => ({ text: r.text.trim().slice(0, 200), category: CATEGORIES.some(c => c.id === r.category) ? r.category : guessCategory(r.text), dur: +r.minutes >= 5 ? Math.min(480, Math.round(+r.minutes / 5) * 5) : estimateDuration(r.text) }));
     }
 
     const modal = $('#pasteModal');
@@ -1549,12 +1652,13 @@ ${text}
           <input type="checkbox" data-i="${i}" data-f="on" ${p.on ? 'checked' : ''} class="ml-1 h-[18px] w-[18px] shrink-0 accent-slate-900" />
           <span class="h-2.5 w-2.5 shrink-0 rounded-full ${cat.dot}"></span>
           <input data-i="${i}" data-f="text" value="${esc(p.text)}" class="min-w-0 flex-1 rounded-lg border border-transparent px-2 py-1.5 text-sm outline-none hover:border-slate-200 focus:border-indigo-300" />
+          <select data-i="${i}" data-f="dur" title="Temps estimé" class="rounded-lg border border-slate-200 bg-white px-1.5 py-1.5 text-xs font-semibold tabular-nums text-slate-600 outline-none">${[...new Set([...DUR_PRESETS, p.dur])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === p.dur ? 'selected' : ''}>${fmtShort(m)}</option>`).join('')}</select>
           <select data-i="${i}" data-f="category" class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-600 outline-none">${opts(p.category)}</select>
         </li>`;
       }).join('');
       const n = proposals.filter(p => p.on).length;
       $('#pasteSummary').textContent = proposals.length
-        ? `${proposals.length} tâche${proposals.length > 1 ? 's' : ''} trouvée${proposals.length > 1 ? 's' : ''}. Corrige le texte ou la catégorie si besoin.`
+        ? `${proposals.length} tâche${proposals.length > 1 ? 's' : ''} trouvée${proposals.length > 1 ? 's' : ''}. Corrige le texte, la durée ou la catégorie si besoin.`
         : 'Aucune tâche trouvée dans ce texte.';
       $('#pasteAdd').textContent = `Ajouter ${n} tâche${n > 1 ? 's' : ''}`;
       $('#pasteAdd').disabled = !n;
@@ -1562,7 +1666,8 @@ ${text}
     $('#pasteList').addEventListener('input', e => {
       const i = e.target.dataset.i, f = e.target.dataset.f;
       if (i == null) return;
-      proposals[i][f] = f === 'on' ? e.target.checked : e.target.value;
+      proposals[i][f] = f === 'on' ? e.target.checked : f === 'dur' ? +e.target.value : e.target.value;
+      if (f === 'dur') proposals[i].durSet = true;
       if (f !== 'text') renderProposals();
     });
 
@@ -1589,7 +1694,7 @@ ${text}
       const chosen = proposals.filter(p => p.on && p.text.trim());
       chosen.forEach(p => {
         const cat = CATEGORIES.find(c => c.id === p.category) || CATEGORIES[0];
-        const t = { id: uid(), text: p.text.trim(), done: false };
+        const t = { id: uid(), text: p.text.trim(), done: false, dur: p.dur || estimateDuration(p.text), est: !p.durSet };
         tasks[cat.id].push(t);
         $(`[data-list="${cat.id}"]`).appendChild(taskEl(cat, t));
       });
