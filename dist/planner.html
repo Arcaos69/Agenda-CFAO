@@ -75,16 +75,6 @@
             <span class="block font-semibold">Coller un texte</span>
           </span>
         </button>
-        <!-- Minuteur 10 min -->
-        <button id="timerBtn" class="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 shadow-soft backdrop-blur transition hover:border-indigo-300">
-          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>
-          </span>
-          <span class="text-left">
-            <span class="block text-xs text-slate-400">Chrono</span>
-            <span id="timerText" class="block font-semibold tabular-nums text-slate-800">10:00</span>
-          </span>
-        </button>
         <!-- Progression -->
         <div class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 shadow-soft backdrop-blur">
           <svg class="h-10 w-10 -rotate-90" viewBox="0 0 40 40">
@@ -128,7 +118,13 @@
             </div>
           </div>
           <div id="allDay" class="mb-3 flex flex-wrap gap-1.5"></div>
-          <div id="agendaSummary" class="mb-4 grid grid-cols-3 gap-2 text-center"></div>
+          <div id="agendaSummary" class="mb-3 grid grid-cols-3 gap-2 text-center"></div>
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <button id="proposeBtn" class="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40">✦ Proposer mon planning</button>
+            <button id="clearPlanBtn" hidden class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-slate-300">Effacer la proposition</button>
+            <button id="notifBtn" hidden class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-indigo-300">🔔 Activer les notifications</button>
+          </div>
+          <p class="mb-2 text-[11px] text-slate-400">Glisse une tâche de ta liste dans l’agenda pour la planifier · étire le bas d’un bloc pour changer sa durée.</p>
           <div class="relative max-h-[640px] overflow-y-auto pr-1">
             <div id="agenda" class="relative"></div>
           </div>
@@ -146,7 +142,7 @@
     </footer>
   </div>
 
-  <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+  <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications"]}</script>
 
   <!-- Fenêtre : heure d'arrivée -->
   <div id="arrivalModal" hidden class="fixed inset-0 z-50">
@@ -234,16 +230,16 @@
 
     // Palette des catégories (classes écrites en entier pour Tailwind)
     const CAT_COLORS = {
-      indigo: { dot: 'bg-indigo-500', soft: 'bg-indigo-50 text-indigo-600', ring: 'focus:ring-indigo-200', check: 'accent-indigo-500', bar: 'from-indigo-500 to-violet-500' },
-      sky: { dot: 'bg-sky-500', soft: 'bg-sky-50 text-sky-600', ring: 'focus:ring-sky-200', check: 'accent-sky-500', bar: 'from-sky-500 to-cyan-400' },
-      amber: { dot: 'bg-amber-500', soft: 'bg-amber-50 text-amber-600', ring: 'focus:ring-amber-200', check: 'accent-amber-500', bar: 'from-amber-400 to-orange-400' },
-      emerald: { dot: 'bg-emerald-500', soft: 'bg-emerald-50 text-emerald-600', ring: 'focus:ring-emerald-200', check: 'accent-emerald-500', bar: 'from-emerald-500 to-teal-400' },
-      rose: { dot: 'bg-rose-500', soft: 'bg-rose-50 text-rose-600', ring: 'focus:ring-rose-200', check: 'accent-rose-500', bar: 'from-rose-500 to-pink-400' },
-      violet: { dot: 'bg-violet-500', soft: 'bg-violet-50 text-violet-600', ring: 'focus:ring-violet-200', check: 'accent-violet-500', bar: 'from-violet-500 to-fuchsia-400' },
-      teal: { dot: 'bg-teal-500', soft: 'bg-teal-50 text-teal-600', ring: 'focus:ring-teal-200', check: 'accent-teal-500', bar: 'from-teal-500 to-emerald-400' },
-      orange: { dot: 'bg-orange-500', soft: 'bg-orange-50 text-orange-600', ring: 'focus:ring-orange-200', check: 'accent-orange-500', bar: 'from-orange-500 to-amber-400' },
-      fuchsia: { dot: 'bg-fuchsia-500', soft: 'bg-fuchsia-50 text-fuchsia-600', ring: 'focus:ring-fuchsia-200', check: 'accent-fuchsia-500', bar: 'from-fuchsia-500 to-pink-400' },
-      slate: { dot: 'bg-slate-500', soft: 'bg-slate-100 text-slate-600', ring: 'focus:ring-slate-200', check: 'accent-slate-600', bar: 'from-slate-500 to-slate-400' },
+      indigo: { border: 'border-indigo-500', dot: 'bg-indigo-500', soft: 'bg-indigo-50 text-indigo-600', ring: 'focus:ring-indigo-200', check: 'accent-indigo-500', bar: 'from-indigo-500 to-violet-500' },
+      sky: { border: 'border-sky-500', dot: 'bg-sky-500', soft: 'bg-sky-50 text-sky-600', ring: 'focus:ring-sky-200', check: 'accent-sky-500', bar: 'from-sky-500 to-cyan-400' },
+      amber: { border: 'border-amber-500', dot: 'bg-amber-500', soft: 'bg-amber-50 text-amber-600', ring: 'focus:ring-amber-200', check: 'accent-amber-500', bar: 'from-amber-400 to-orange-400' },
+      emerald: { border: 'border-emerald-500', dot: 'bg-emerald-500', soft: 'bg-emerald-50 text-emerald-600', ring: 'focus:ring-emerald-200', check: 'accent-emerald-500', bar: 'from-emerald-500 to-teal-400' },
+      rose: { border: 'border-rose-500', dot: 'bg-rose-500', soft: 'bg-rose-50 text-rose-600', ring: 'focus:ring-rose-200', check: 'accent-rose-500', bar: 'from-rose-500 to-pink-400' },
+      violet: { border: 'border-violet-500', dot: 'bg-violet-500', soft: 'bg-violet-50 text-violet-600', ring: 'focus:ring-violet-200', check: 'accent-violet-500', bar: 'from-violet-500 to-fuchsia-400' },
+      teal: { border: 'border-teal-500', dot: 'bg-teal-500', soft: 'bg-teal-50 text-teal-600', ring: 'focus:ring-teal-200', check: 'accent-teal-500', bar: 'from-teal-500 to-emerald-400' },
+      orange: { border: 'border-orange-500', dot: 'bg-orange-500', soft: 'bg-orange-50 text-orange-600', ring: 'focus:ring-orange-200', check: 'accent-orange-500', bar: 'from-orange-500 to-amber-400' },
+      fuchsia: { border: 'border-fuchsia-500', dot: 'bg-fuchsia-500', soft: 'bg-fuchsia-50 text-fuchsia-600', ring: 'focus:ring-fuchsia-200', check: 'accent-fuchsia-500', bar: 'from-fuchsia-500 to-pink-400' },
+      slate: { border: 'border-slate-500', dot: 'bg-slate-500', soft: 'bg-slate-100 text-slate-600', ring: 'focus:ring-slate-200', check: 'accent-slate-600', bar: 'from-slate-500 to-slate-400' },
     };
     const CATS_KEY = 'planner.categories.v1';
     const DEFAULT_CATS = [
@@ -668,32 +664,59 @@
         }
       }
 
-      // Réunions qui se chevauchent : placées côte à côte
+      // Réunions + blocs planifiés : ce qui se chevauche est placé côte à côte
+      const planned = blocksOf(day);
+      const items = [
+        ...timed.map(e => ({ type: 'meeting', e, s: mins(e.start), en: mins(e.end) })),
+        ...planned.map(p => ({ type: 'plan', p, s: p.start, en: p.start + p.dur })),
+      ].sort((a, b) => a.s - b.s || (a.type === 'meeting' ? -1 : 1));
       let cluster = [], clusterEnd = -1;
       const flush = () => {
         const cols = [];
-        cluster.forEach(e => {
-          let c = cols.findIndex(end => end <= e.start);
+        cluster.forEach(it => {
+          let c = cols.findIndex(end => end <= it.s);
           if (c < 0) { c = cols.length; cols.push(0); }
-          cols[c] = e.end; e.col = c;
+          cols[c] = it.en; it.col = c;
         });
-        cluster.forEach(e => { e.cols = cols.length; });
+        cluster.forEach(it => { it.cols = cols.length; });
         cluster = [];
       };
-      timed.forEach(e => { if (e.start >= clusterEnd) { flush(); clusterEnd = -1; } cluster.push(e); clusterEnd = Math.max(clusterEnd, e.end); });
+      items.forEach(it => { if (it.s >= clusterEnd) { flush(); clusterEnd = -1; } cluster.push(it); clusterEnd = Math.max(clusterEnd, it.en); });
       flush();
 
-      timed.forEach(e => {
-        const sMin = mins(e.start), eMin = mins(e.end);
-        const top = (sMin - START) * PX;
-        const height = Math.max((eMin - sMin) * PX - 3, 24);
-        const compact = height < 44;
-        const s = hhmm(new Date(e.start)), en = hhmm(new Date(e.end));
-        const w = 100 / e.cols;
-        html += `<div title="${esc(e.title)} · ${s}–${en}" class="meeting absolute overflow-hidden rounded-xl border-l-4 px-3 py-1.5 ${MEETING_COLORS[e.color]} ${e.busy === 0 ? 'border-dashed opacity-60' : ''}"
-            style="top:${top + 1}px;height:${height}px;left:calc(3rem + (100% - 3.25rem) * ${e.col * w / 100});width:calc((100% - 3.25rem) * ${w / 100} - 2px)">
-          <p class="truncate text-sm font-semibold">${esc(e.title)}${compact ? `<span class="ml-2 text-xs font-normal opacity-60">${s}</span>` : ''}</p>
-          ${compact ? '' : `<p class="truncate text-xs opacity-70">${s} – ${en}${e.place ? ' · ' + esc(e.place) : ''}</p>`}
+      const pos = it => {
+        const w = 100 / it.cols;
+        return `top:${(it.s - START) * PX + 1}px;height:${Math.max((it.en - it.s) * PX - 3, 22)}px;left:calc(3rem + (100% - 3.25rem) * ${it.col * w / 100});width:calc((100% - 3.25rem) * ${w / 100} - 2px)`;
+      };
+      items.forEach(it => {
+        const compact = (it.en - it.s) * PX < 44;
+        if (it.type === 'meeting') {
+          const e = it.e, s = hhmm(new Date(e.start)), en = hhmm(new Date(e.end));
+          html += `<div title="${esc(e.title)} · ${s}–${en}" class="meeting absolute overflow-hidden rounded-xl border-l-4 px-3 py-1.5 ${MEETING_COLORS[e.color]} ${e.busy === 0 ? 'border-dashed opacity-60' : ''}" style="${pos(it)}">
+            <p class="truncate text-sm font-semibold">${esc(e.title)}${compact ? `<span class="ml-2 text-xs font-normal opacity-60">${s}</span>` : ''}</p>
+            ${compact ? '' : `<p class="truncate text-xs opacity-70">${s} – ${en}${e.place ? ' · ' + esc(e.place) : ''}</p>`}
+          </div>`;
+          return;
+        }
+        const p = it.p, found = p.kind === 'task' ? findTask(p.taskId) : null;
+        const cat = found?.cat || CATEGORIES.find(c => c.id === p.cat);
+        const done = !!found?.t.done, text = found ? found.t.text : p.text;
+        const style = p.kind === 'break' ? 'bg-amber-50 text-amber-800 border-amber-300 border-dashed'
+          : p.kind === 'ritual' ? 'bg-emerald-50 text-emerald-800 border-emerald-500'
+          : `${cat?.soft || 'bg-slate-100 text-slate-700'} ${cat?.border || 'border-slate-400'}`;
+        const lead = p.kind === 'task'
+          ? `<input type="checkbox" data-plan-check ${done ? 'checked' : ''} class="h-3.5 w-3.5 shrink-0 cursor-pointer ${cat?.check || ''}" />`
+          : `<span class="shrink-0">${p.kind === 'break' ? '☕' : '📝'}</span>`;
+        const movable = p.kind !== 'ritual';
+        html += `<div data-plan="${p.id}" draggable="${movable}" title="${esc(text)}" class="plan group/plan absolute z-[15] overflow-hidden rounded-xl border-l-4 px-2.5 py-1 shadow-sm ring-1 ring-black/5 ${style} ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${p.auto ? 'border-dotted' : ''}" style="${pos(it)}">
+          <div class="flex items-center gap-1.5">
+            ${lead}
+            <p class="min-w-0 flex-1 truncate text-[13px] font-semibold ${done ? 'line-through opacity-50' : ''}">${esc(text)}</p>
+            <span data-time class="shrink-0 text-[10px] tabular-nums opacity-60">${compact ? fmtHM(p.start) : ''}</span>
+            ${movable ? `<button data-plan-del aria-label="Retirer de l’agenda" class="shrink-0 rounded p-0.5 opacity-0 transition hover:bg-white/70 group-hover/plan:opacity-100"><svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}
+          </div>
+          ${compact ? '' : `<p data-time class="text-[11px] tabular-nums opacity-60">${fmtHM(p.start)}–${fmtHM(p.start + p.dur)}</p>`}
+          ${movable ? '<div data-resize title="Étirer pour changer la durée" class="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"></div>' : ''}
         </div>`;
       });
       const school = schoolEvent(day);
@@ -706,23 +729,29 @@
               <p class="max-w-[14rem] truncate text-xs text-slate-400">${esc(school.title)} · pas de travail à planifier</p>
             </div>
           </div>`;
-      } else if (!timed.length) html += `<div class="absolute inset-x-12 top-1/3 text-center text-sm text-slate-400">Aucune réunion — journée libre ✨</div>`;
+      } else if (!items.length) html += `<div class="absolute inset-x-12 top-1/3 text-center text-sm text-slate-400">Aucune réunion — journée libre ✨</div>`;
       el.innerHTML = html;
+      agendaGeo = { START, PX };
 
-      // Résumé : temps en réunion pendant les heures de travail (pause déduite)
+      // Résumé : réunions, tâches planifiées et temps libre pendant les heures de travail
       const covered = new Uint8Array(1440);
       timed.filter(e => e.busy !== 0).forEach(e => { for (let m = Math.floor(mins(e.start)); m < Math.ceil(mins(e.end)); m++) covered[m] = 1; });
+      planned.forEach(p => { for (let m = p.start; m < Math.min(1440, p.start + p.dur); m++) if (!covered[m]) covered[m] = p.kind === 'break' ? 3 : 2; });
       const ws = win ? win.start : 8 * 60, we = win ? win.end : 19 * 60;
-      let busy = 0, total = 0;
+      let busy = 0, tasksMin = 0, pauses = 0, total = 0;
       for (let m = Math.floor(ws); m < we; m++) {
         if (win && m >= win.ls && m < win.le) continue;
-        total++; busy += covered[m];
+        total++;
+        if (covered[m] === 1) busy++; else if (covered[m] === 3) pauses++; else if (covered[m]) tasksMin++;
       }
       const fmt = min => `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, '0')}`;
       $('#agendaSummary').innerHTML = (school
         ? [['Journée', offLabel(school).short], ['Travail', '—'], ['Réunions', timed.length]]
-        : [['Réunions', timed.length], ['En réunion', fmt(busy)], [win ? 'Libre (travail)' : 'Libre', fmt(total - busy)]]
+        : [['En réunion', fmt(busy)], ['Tâches', fmt(tasksMin)], [win ? 'Libre (travail)' : 'Libre', fmt(Math.max(0, total - busy - tasksMin - pauses))]]
       ).map(([l, v]) => `<div class="rounded-xl bg-slate-50 py-2"><p class="text-base font-bold text-slate-900">${v}</p><p class="text-[11px] text-slate-400">${l}</p></div>`).join('');
+      $('#clearPlanBtn').hidden = !(plans[dateKey(day)] || []).some(b => b.auto);
+      $('#proposeBtn').disabled = !win;
+      refreshPlanBadges();
     }
 
     function afterCalendarChange() {
@@ -760,6 +789,227 @@
     card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('ring-4', 'ring-indigo-200'); });
     card.addEventListener('dragleave', () => card.classList.remove('ring-4', 'ring-indigo-200'));
     card.addEventListener('drop', e => { e.preventDefault(); card.classList.remove('ring-4', 'ring-indigo-200'); importFile(e.dataTransfer.files[0]); });
+
+    // ---------- Planning : tâches glissées dans l'agenda, pauses, « Faire l'agenda » ----------
+    const PLAN_KEY = 'planner.plan.v1';
+    let plans = {};
+    try { plans = JSON.parse(localStorage.getItem(PLAN_KEY)) || {}; } catch (e) { plans = {}; }
+    // On ne garde que les 30 derniers jours
+    Object.keys(plans).forEach(k => { if (k < dateKey(new Date(Date.now() - 30 * DAY))) delete plans[k]; });
+    const savePlans = () => { try { localStorage.setItem(PLAN_KEY, JSON.stringify(plans)); } catch (e) { /* ignore */ } };
+    const plansOf = day => (plans[dateKey(day)] ||= []);
+    const snap15 = m => Math.round(m / 15) * 15;
+    const ceil5 = m => Math.ceil(m / 5) * 5;
+
+    // Tâche de fin de journée, ajoutée automatiquement chaque jour travaillé
+    const RITUAL_DUR = 15;
+    function ritualFor(day) {
+      const w = workWindow(day);
+      return w ? { id: 'ritual', kind: 'ritual', text: 'Faire l’agenda de demain', start: w.end - RITUAL_DUR, dur: RITUAL_DUR } : null;
+    }
+    const blocksOf = day => [...(plans[dateKey(day)] || []), ritualFor(day)].filter(Boolean);
+    function findTask(id) {
+      for (const c of CATEGORIES) { const t = (tasks[c.id] || []).find(x => x.id === id); if (t) return { t, cat: c }; }
+      return null;
+    }
+    // Réunions « réelles » d'un jour (hors journées entières, télétravail…)
+    function meetingsOf(day) {
+      const all = calendar ? occurrencesOn(day) : demoOn(day);
+      return all.filter(e => !(e.allDay || e.end - e.start >= DAY || isMarker(e)));
+    }
+
+    let agendaGeo = { START: 480, PX: 1.1 };
+    const agendaEl = $('#agenda');
+    const minuteAt = y => agendaGeo.START + (y - agendaEl.getBoundingClientRect().top) / agendaGeo.PX;
+
+    // Aperçu de l'endroit où la tâche va tomber
+    function showGhost(m, dur) {
+      let g = $('#dropGhost');
+      if (!g) {
+        g = document.createElement('div'); g.id = 'dropGhost';
+        g.className = 'pointer-events-none absolute left-12 right-1 z-30 rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-50/70 px-2 py-1 text-[11px] font-semibold text-indigo-700';
+        agendaEl.appendChild(g);
+      }
+      g.style.top = (m - agendaGeo.START) * agendaGeo.PX + 'px';
+      g.style.height = dur * agendaGeo.PX + 'px';
+      g.textContent = `${fmtHM(m)} – ${fmtHM(m + dur)}`;
+    }
+    const hideGhost = () => $('#dropGhost')?.remove();
+
+    let dragPlan = null, grabOffset = 0;
+    const dropMinute = (e, dur) => Math.max(0, Math.min(1440 - dur, snap15(minuteAt(e.clientY) - grabOffset)));
+    agendaEl.addEventListener('dragover', e => {
+      if (!dragLi && !dragPlan) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const dur = dragPlan ? dragPlan.dur : (findTask(dragLi.dataset.id)?.t.dur || 30);
+      showGhost(dropMinute(e, dur), dur);
+    });
+    agendaEl.addEventListener('dragleave', e => { if (!agendaEl.contains(e.relatedTarget)) hideGhost(); });
+    agendaEl.addEventListener('drop', e => {
+      if (!dragLi && !dragPlan) return;
+      e.preventDefault();
+      hideGhost();
+      if (dragPlan) {
+        dragPlan.start = dropMinute(e, dragPlan.dur);
+        dragPlan.auto = false;
+        dragPlan = null;
+      } else {
+        const found = findTask(dragLi.dataset.id);
+        endDrag();
+        if (!found) return;
+        const dur = found.t.dur || 30, start = dropMinute(e, dur);
+        plansOf(viewDate).push({ id: uid(), kind: 'task', taskId: found.t.id, text: found.t.text, cat: found.cat.id, start, dur });
+        toast(`« ${found.t.text} » planifiée à ${fmtHM(start)}`);
+      }
+      savePlans(); renderAgenda();
+    });
+
+    // Actions sur les blocs planifiés : déplacer, redimensionner, cocher, retirer
+    agendaEl.addEventListener('dragstart', e => {
+      const el = e.target.closest?.('[data-plan]');
+      if (!el) return;
+      dragPlan = plansOf(viewDate).find(b => b.id === el.dataset.plan);
+      if (!dragPlan) return;
+      grabOffset = minuteAt(e.clientY) - dragPlan.start;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragPlan.id);
+      requestAnimationFrame(() => el.classList.add('opacity-40'));
+    });
+    agendaEl.addEventListener('dragend', () => { dragPlan = null; grabOffset = 0; hideGhost(); renderAgenda(); });
+    document.addEventListener('dragend', () => { grabOffset = 0; hideGhost(); });
+    agendaEl.addEventListener('click', e => {
+      const del = e.target.closest('[data-plan-del]');
+      if (!del) return;
+      const id = del.closest('[data-plan]').dataset.plan;
+      plans[dateKey(viewDate)] = plansOf(viewDate).filter(b => b.id !== id);
+      savePlans(); renderAgenda();
+    });
+    agendaEl.addEventListener('change', e => {
+      if (!e.target.matches('[data-plan-check]')) return;
+      const b = plansOf(viewDate).find(x => x.id === e.target.closest('[data-plan]').dataset.plan);
+      const found = b && findTask(b.taskId);
+      if (!found) return;
+      found.t.done = e.target.checked;
+      saveTasks(); renderCategories(); renderAgenda();
+    });
+    agendaEl.addEventListener('pointerdown', e => {
+      const handle = e.target.closest('[data-resize]');
+      if (!handle) return;
+      e.preventDefault(); e.stopPropagation();
+      const el = handle.closest('[data-plan]');
+      const b = plansOf(viewDate).find(x => x.id === el.dataset.plan);
+      if (!b) return;
+      el.draggable = false;
+      const y0 = e.clientY, d0 = b.dur;
+      const move = ev => {
+        b.dur = Math.max(15, snap15(d0 + (ev.clientY - y0) / agendaGeo.PX));
+        el.style.height = b.dur * agendaGeo.PX - 3 + 'px';
+        el.querySelector('[data-time]').textContent = `${fmtHM(b.start)}–${fmtHM(b.start + b.dur)}`;
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+        b.auto = false;
+        const f = findTask(b.taskId); if (f) f.t.dur = b.dur; // durée retenue pour la prochaine fois
+        savePlans(); saveTasks(); renderAgenda();
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    });
+
+    // Proposition automatique : tâches dans les créneaux libres + pauses régulières
+    const FOCUS_MAX = 90, BREAK_DUR = 10;
+    function proposePlan() {
+      const day = viewDate, w = workWindow(day);
+      if (!w) { toast('Pas de journée de travail ce jour-là'); return; }
+      const kept = plansOf(day).filter(b => !b.auto);
+      const limit = w.end - RITUAL_DUR;
+      const busy = [
+        ...meetingsOf(day).filter(e => e.busy !== 0).map(e => [Math.round((e.start - day.getTime()) / 6e4), Math.round((e.end - day.getTime()) / 6e4), 'meeting']),
+        ...kept.map(b => [b.start, b.start + b.dur, 'plan']),
+        [w.ls, w.le, 'lunch'],
+      ].sort((a, b) => a[0] - b[0]);
+      const planned = new Set(kept.map(b => b.taskId));
+      const isPerso = c => /perso/i.test(c.name);
+      const isBonus = c => c.id === 'idle' || /rien|bonus|si le temps/i.test(c.name);
+      const order = [...CATEGORIES.filter(c => !isPerso(c) && !isBonus(c)), ...CATEGORIES.filter(c => isBonus(c) && !isPerso(c))];
+      const queue = order.flatMap(c => (tasks[c.id] || []).filter(t => !t.done && !planned.has(t.id)).map(t => ({ t, c })));
+      const total = queue.length;
+
+      let t = w.start, focus = 0;
+      if (dateKey(day) === dateKey(new Date())) t = Math.max(t, ceil5(nowMin()));
+      const added = [];
+      let breaks = 0, guard = 0;
+      while (t < limit && queue.length && guard++ < 500) {
+        const inside = busy.find(([a, b]) => t >= a && t < b);
+        if (inside) {
+          if (inside[2] === 'lunch') focus = 0; else focus += inside[1] - t;
+          t = inside[1];
+          continue;
+        }
+        const nextBusy = Math.min(limit, ...busy.filter(([a]) => a > t).map(([a]) => a));
+        const gap = nextBusy - t;
+        if (focus >= FOCUS_MAX && gap >= BREAK_DUR) {
+          added.push({ id: uid(), kind: 'break', text: 'Pause', start: t, dur: BREAK_DUR, auto: true });
+          t += BREAK_DUR; focus = 0; breaks++;
+          continue;
+        }
+        const i = queue.findIndex(q => (q.t.dur || 30) <= gap);
+        if (i < 0) { if (gap >= 15) focus = 0; t = nextBusy; continue; }
+        const { t: task, c } = queue.splice(i, 1)[0];
+        const dur = task.dur || 30;
+        added.push({ id: uid(), kind: 'task', taskId: task.id, text: task.text, cat: c.id, start: t, dur, auto: true });
+        t += dur; focus += dur;
+      }
+      plans[dateKey(day)] = [...kept, ...added];
+      savePlans(); renderAgenda();
+      const n = added.filter(b => b.kind === 'task').length;
+      const left = total - n;
+      toast(n ? `${n} tâche${n > 1 ? 's' : ''} planifiée${n > 1 ? 's' : ''}, ${breaks} pause${breaks > 1 ? 's' : ''}${left ? ` · ${left} sans créneau` : ''}` : 'Aucun créneau libre ou aucune tâche à planifier');
+    }
+    $('#proposeBtn').addEventListener('click', proposePlan);
+    $('#clearPlanBtn').addEventListener('click', () => {
+      plans[dateKey(viewDate)] = plansOf(viewDate).filter(b => !b.auto);
+      savePlans(); renderAgenda(); toast('Proposition effacée');
+    });
+
+    // Heure planifiée affichée sur la tâche dans la liste
+    function refreshPlanBadges() {
+      const list = plans[dateKey(viewDate)] || [];
+      document.querySelectorAll('[data-list] li').forEach(li => {
+        const badge = li.querySelector('[data-badge]');
+        if (!badge) return;
+        const b = list.find(x => x.taskId === li.dataset.id);
+        badge.hidden = !b;
+        if (b) badge.textContent = fmtHM(b.start);
+      });
+    }
+
+    // ---------- Notifications au début de chaque tâche ----------
+    let notifyOK = false;
+    const NOTIF_KEY = 'planner.notified.v1';
+    let notified = { date: dateKey(new Date()), keys: [] };
+    try { const n = JSON.parse(localStorage.getItem(NOTIF_KEY)); if (n?.date === notified.date) notified = n; } catch (e) { /* ignore */ }
+    function notify(msg) {
+      toast(msg);
+      if (notifyOK && desktopApi?.notification) desktopApi.notification.show({ body: msg.slice(0, 300) }).catch(() => {});
+    }
+    function checkNotifications() {
+      const today = new Date(), n = nowMin();
+      if (notified.date !== dateKey(today)) notified = { date: dateKey(today), keys: [] };
+      blocksOf(today).forEach(b => {
+        const key = `${b.id}@${b.start}`;
+        if (n < b.start || n >= b.start + 2 || notified.keys.includes(key)) return;
+        notified.keys.push(key);
+        const found = b.kind === 'task' ? findTask(b.taskId) : null;
+        if (found?.t.done) return;
+        const text = found ? found.t.text : b.text;
+        notify(b.kind === 'break' ? `☕ Pause de ${b.dur} min, lève-toi un peu`
+          : b.kind === 'ritual' ? '📝 Il est temps de faire l’agenda de demain'
+          : `▶ C’est parti : ${text} (jusqu’à ${fmtHM(b.start + b.dur)})`);
+      });
+      try { localStorage.setItem(NOTIF_KEY, JSON.stringify(notified)); } catch (e) { /* ignore */ }
+    }
+    setInterval(checkNotifications, 20000);
 
     // ---------- Synchro Outlook automatique (application installée, Windows) ----------
     // Lit l'agenda directement dans Outlook (classique) sur ce PC via PowerShell.
@@ -838,6 +1088,20 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
         // Dans l'application installée
         desktopApi = desktop;
         desktop.app.dock.setIcon(drawAppIcon()).catch(() => {});
+        // Notifications au début de chaque tâche
+        const nb = $('#notifBtn');
+        const nState = await desktop.permissions.state('notifications').catch(() => 'unavailable');
+        notifyOK = nState === 'granted';
+        if (nState === 'prompt' || nState === 'denied') {
+          nb.hidden = false;
+          nb.onclick = async () => {
+            if ((await desktop.permissions.state('notifications').catch(() => '')) === 'denied') { desktop.permissions.manage().catch(() => {}); return; }
+            const r = await desktop.permissions.request(['notifications']).catch(() => ({}));
+            notifyOK = r.notifications === 'granted';
+            nb.hidden = notifyOK;
+            toast(notifyOK ? 'Notifications activées 🔔' : 'Notifications refusées');
+          };
+        }
         if (await desktop.os.platform().catch(() => '') !== 'win32') return;
         btn.hidden = false;
         const state = await desktop.permissions.state('full-access').catch(() => 'unavailable');
@@ -847,7 +1111,8 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
           const st = await desktop.permissions.state('full-access').catch(() => 'unavailable');
           if (st === 'granted') return syncOutlook();
           if (st === 'denied') { desktop.permissions.manage().catch(() => {}); return; }
-          const res = await desktop.permissions.request(['full-access']).catch(() => ({}));
+          const res = await desktop.permissions.request(['full-access', 'notifications']).catch(() => ({}));
+          if (res.notifications === 'granted') { notifyOK = true; $('#notifBtn').hidden = true; }
           if (res['full-access'] === 'granted') syncOutlook();
           else toast('Autorisation nécessaire pour lire Outlook');
         };
@@ -1013,6 +1278,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
         </span>
         <input type="checkbox" ${t.done ? 'checked' : ''} class="h-[18px] w-[18px] shrink-0 cursor-pointer rounded ${cat.check}" />
         <span data-label title="Double-clic pour modifier" class="flex-1 rounded px-1 text-sm outline-none transition ${t.done ? 'text-slate-400 line-through' : 'text-slate-700'}">${esc(t.text)}</span>
+        <span data-badge hidden title="Planifiée dans l’agenda" class="shrink-0 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-indigo-600"></span>
         <button data-move aria-label="Déplacer vers…" title="Déplacer vers…" class="rounded-lg p-1 text-slate-300 opacity-0 transition hover:bg-indigo-50 hover:text-indigo-500 focus:opacity-100 group-hover:opacity-100">
           <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>
         </button>
@@ -1162,6 +1428,8 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
 
     function removeTask(catId, id, li) {
       tasks[catId] = tasks[catId].filter(t => t.id !== id);
+      Object.keys(plans).forEach(k => { plans[k] = plans[k].filter(b => b.taskId !== id); });
+      savePlans(); renderAgenda();
       saveTasks(); updateStats();
       li.style.height = li.offsetHeight + 'px';
       li.classList.add('task-leave');
@@ -1169,6 +1437,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
     }
 
     function updateStats() {
+      if (typeof refreshPlanBadges === 'function') refreshPlanBadges();
       let total = 0, done = 0;
       CATEGORIES.forEach(c => {
         const list = tasks[c.id], d = list.filter(t => t.done).length;
@@ -1190,23 +1459,10 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       toast('Tâches terminées effacées');
     });
 
-    // ---------- Chrono 10 minutes ----------
-    let remaining = 600, timer = null;
-    const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    $('#timerBtn').addEventListener('click', () => {
-      if (timer) { clearInterval(timer); timer = null; toast('Chrono en pause'); return; }
-      if (remaining <= 0) remaining = 600;
-      toast('C’est parti : 10 minutes !');
-      timer = setInterval(() => {
-        remaining--;
-        $('#timerText').textContent = fmtTime(remaining);
-        if (remaining <= 0) { clearInterval(timer); timer = null; toast('Temps écoulé — bonne soirée ✨'); }
-      }, 1000);
-    });
-
     renderAgenda();
     renderCategories();
     updateDayCard();
+    checkNotifications();
     if (!arrival && isWeekday(new Date()) && !isSchoolDay(new Date())) openArrival();
 
     // ---------- Coller un texte : découpe, réécriture et tri des tâches ----------
