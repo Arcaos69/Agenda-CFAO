@@ -76,11 +76,31 @@
     <main class="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <!-- Agenda -->
       <section class="lg:col-span-4">
-        <div class="sticky top-6 rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-soft backdrop-blur">
-          <div class="mb-4 flex items-center justify-between">
+        <div id="agendaCard" class="sticky top-6 rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-soft backdrop-blur transition">
+          <div class="mb-3 flex items-center justify-between gap-2">
             <h2 class="text-lg font-bold text-slate-900">Agenda</h2>
-            <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">Outlook · simulé</span>
+            <div class="flex items-center gap-1">
+              <button id="dayPrev" aria-label="Jour précédent" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+              </button>
+              <button id="dayLabel" class="min-w-[7.5rem] rounded-lg px-2 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-100">Demain</button>
+              <button id="dayNext" aria-label="Jour suivant" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
+                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+              </button>
+            </div>
           </div>
+          <!-- Import Outlook -->
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2.5">
+            <p id="calStatus" class="min-w-0 flex-1 text-xs text-slate-500">Exemple fictif</p>
+            <div class="flex items-center gap-2">
+              <button id="calClear" class="hidden text-xs text-slate-400 underline decoration-dotted hover:text-rose-500">Retirer</button>
+              <label class="cursor-pointer rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700">
+                Importer Outlook (.ics)
+                <input id="icsInput" type="file" accept=".ics,text/calendar" class="hidden" />
+              </label>
+            </div>
+          </div>
+          <div id="allDay" class="mb-3 flex flex-wrap gap-1.5"></div>
           <div id="agendaSummary" class="mb-4 grid grid-cols-3 gap-2 text-center"></div>
           <div class="relative max-h-[640px] overflow-y-auto pr-1">
             <div id="agenda" class="relative"></div>
@@ -178,36 +198,255 @@
     const dateStr = tomorrow.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     $('#dateTitle').textContent = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
 
-    // ---------- Agenda ----------
+    // ---------- Agenda : import Outlook (.ics) ----------
+    const CAL_KEY = 'planner.outlook.v1';
+    const DAY = 864e5;
+    const PALETTE = ['indigo', 'sky', 'violet', 'amber', 'rose', 'emerald', 'slate'];
+    const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const dayDiff = (a, b) => Math.round((midnight(b) - midnight(a)) / DAY);
+    const hhmm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+    let calendar = null; // { importedAt, name, events: [...] }
+    try { calendar = JSON.parse(localStorage.getItem(CAL_KEY)); } catch (e) { calendar = null; }
+    let viewDate = midnight(tomorrow);
+
+    // Date ICS -> { t: ms, allDay }
+    function icsDate(value, params) {
+      const m = value.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/);
+      if (!m) return null;
+      const [, y, mo, d, h, mi, s, z] = m;
+      if (!h || /VALUE=DATE(?!-)/.test(params)) return { t: new Date(+y, mo - 1, +d).getTime(), allDay: true };
+      // Heure locale (TZID) ou UTC (Z)
+      const t = z ? Date.UTC(+y, mo - 1, +d, +h, +mi, +s) : new Date(+y, mo - 1, +d, +h, +mi, +s).getTime();
+      return { t, allDay: false };
+    }
+    const unescapeICS = s => s.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+
+    function parseICS(text) {
+      const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+      const events = [];
+      let ev = null, nested = 0;
+      for (const line of lines) {
+        if (line === 'BEGIN:VEVENT') { ev = { exdates: [] }; nested = 0; continue; }
+        if (line === 'END:VEVENT') { if (ev && ev.start != null) events.push(ev); ev = null; continue; }
+        if (!ev) continue;
+        if (line.startsWith('BEGIN:')) { nested++; continue; }
+        if (line.startsWith('END:')) { nested--; continue; }
+        if (nested) continue;
+        const m = line.match(/^([A-Z0-9-]+)((?:;[^:]*)?):(.*)$/i);
+        if (!m) continue;
+        const [, name, params, value] = m;
+        switch (name.toUpperCase()) {
+          case 'UID': ev.uid = value; break;
+          case 'SUMMARY': ev.title = unescapeICS(value); break;
+          case 'LOCATION': ev.place = unescapeICS(value); break;
+          case 'STATUS': ev.cancelled = value.toUpperCase() === 'CANCELLED'; break;
+          case 'DTSTART': { const d = icsDate(value, params); if (d) { ev.start = d.t; ev.allDay = d.allDay; } break; }
+          case 'DTEND': { const d = icsDate(value, params); if (d) ev.end = d.t; break; }
+          case 'DURATION': {
+            const p = value.match(/P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/);
+            if (p) ev.duration = ((+p[1] || 0) * 7 * 1440 + (+p[2] || 0) * 1440 + (+p[3] || 0) * 60 + (+p[4] || 0)) * 6e4;
+            break;
+          }
+          case 'RRULE': ev.rrule = value; break;
+          case 'EXDATE': value.split(',').forEach(v => { const d = icsDate(v, params); if (d) ev.exdates.push(d.t); }); break;
+          case 'RECURRENCE-ID': { const d = icsDate(value, params); if (d) ev.recurrenceId = d.t; break; }
+        }
+      }
+      events.forEach(e => {
+        if (e.end == null) e.end = e.start + (e.duration ?? (e.allDay ? DAY : 30 * 6e4));
+        delete e.duration;
+        e.title = e.title || '(Sans objet)';
+      });
+      // Occurrences modifiées : on masque l'occurrence d'origine dans la série
+      events.filter(e => e.recurrenceId != null).forEach(o => {
+        const master = events.find(e => e.uid === o.uid && e.rrule);
+        if (master) master.exdates.push(o.recurrenceId);
+      });
+      return events.filter(e => !e.cancelled);
+    }
+
+    // La série récurrente tombe-t-elle ce jour-là ? (DAILY / WEEKLY / MONTHLY / YEARLY)
+    const WD = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    function matchesRule(r, s, c) {
+      const n = dayDiff(s, c);
+      if (n < 0) return false;
+      const iv = +(r.INTERVAL || 1);
+      const byday = r.BYDAY ? r.BYDAY.split(',') : null;
+      switch (r.FREQ) {
+        case 'DAILY': return n % iv === 0 && (!byday || byday.includes(WD[c.getDay()]));
+        case 'WEEKLY': {
+          const monday = d => { const x = midnight(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+          const weeks = Math.round(dayDiff(monday(s), monday(c)) / 7);
+          return weeks % iv === 0 && (byday ? byday.includes(WD[c.getDay()]) : c.getDay() === s.getDay());
+        }
+        case 'MONTHLY': {
+          const months = (c.getFullYear() - s.getFullYear()) * 12 + c.getMonth() - s.getMonth();
+          if (months % iv) return false;
+          if (byday) return byday.some(b => {
+            const m = b.match(/^([+-]?\d)?([A-Z]{2})$/);
+            if (!m || WD[c.getDay()] !== m[2]) return false;
+            if (!m[1]) return true;
+            const k = +m[1], nth = Math.ceil(c.getDate() / 7);
+            const last = new Date(c.getFullYear(), c.getMonth() + 1, 0).getDate();
+            return k > 0 ? nth === k : Math.ceil((last - c.getDate() + 1) / 7) === -k;
+          });
+          return c.getDate() === +(r.BYMONTHDAY || s.getDate());
+        }
+        case 'YEARLY': return (c.getFullYear() - s.getFullYear()) % iv === 0 && c.getMonth() === s.getMonth() && c.getDate() === s.getDate();
+      }
+      return false;
+    }
+
+    function occurrencesOn(day) {
+      const out = [];
+      if (!calendar) return out;
+      const d0 = day.getTime(), d1 = d0 + DAY;
+      for (const e of calendar.events) {
+        const len = e.end - e.start;
+        if (!e.rrule) {
+          if (e.start < d1 && e.end > d0) out.push({ ...e });
+          continue;
+        }
+        const r = Object.fromEntries(e.rrule.split(';').map(p => p.split('=')));
+        const s = new Date(e.start);
+        if (!matchesRule(r, s, day)) continue;
+        const occ = new Date(day.getFullYear(), day.getMonth(), day.getDate(), s.getHours(), s.getMinutes()).getTime();
+        if (r.UNTIL) { const u = icsDate(r.UNTIL, ''); if (u && occ > u.t + (u.allDay ? DAY - 1 : 0)) continue; }
+        if (r.COUNT) {
+          let k = 0;
+          for (let c = midnight(s); c <= day && k <= +r.COUNT; c = new Date(c.getFullYear(), c.getMonth(), c.getDate() + 1)) if (matchesRule(r, s, c)) k++;
+          if (k > +r.COUNT) continue;
+        }
+        if (e.exdates.some(x => Math.abs(x - occ) < 6e4 || (e.allDay && midnight(new Date(x)).getTime() === d0))) continue;
+        out.push({ ...e, start: occ, end: occ + len });
+      }
+      return out;
+    }
+
+    // Exemple fictif quand aucun calendrier n'est importé
+    function demoOn(day) {
+      if (day.getDay() === 0 || day.getDay() === 6) return [];
+      return MEETINGS.map(m => {
+        const [sh, sm] = m.start.split(':'), [eh, em] = m.end.split(':');
+        return { title: m.title, place: m.place, color: m.color,
+          start: new Date(day.getFullYear(), day.getMonth(), day.getDate(), sh, sm).getTime(),
+          end: new Date(day.getFullYear(), day.getMonth(), day.getDate(), eh, em).getTime() };
+      });
+    }
+
     function renderAgenda() {
-      const START = 8 * 60, END = 19 * 60, PX = 1.1; // px par minute
+      const day = viewDate, d0 = day.getTime();
+      const diff = dayDiff(new Date(), day);
+      const label = diff === 0 ? 'Aujourd’hui' : diff === 1 ? 'Demain' : day.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+      $('#dayLabel').textContent = label;
+
+      const imported = !!calendar;
+      const all = imported ? occurrencesOn(day) : demoOn(day);
+      const allDay = all.filter(e => e.allDay || e.end - e.start >= DAY);
+      const timed = all.filter(e => !allDay.includes(e)).sort((a, b) => a.start - b.start);
+      timed.forEach((e, i) => { e.color = e.color || PALETTE[i % PALETTE.length]; });
+
+      // Statut de la source
+      const st = $('#calStatus');
+      if (imported) {
+        const when = new Date(calendar.importedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+        st.innerHTML = `<span class="font-semibold text-emerald-600">● Outlook</span> · ${esc(calendar.name)} · importé le ${when}`;
+      } else {
+        st.textContent = 'Exemple fictif — importe ton calendrier Outlook ou glisse un fichier .ics ici.';
+      }
+      $('#calClear').classList.toggle('hidden', !imported);
+
+      $('#allDay').innerHTML = allDay.map(e => `<span class="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">Journée · ${esc(e.title)}</span>`).join('');
+
+      // Plage horaire : 8h-19h, étendue si besoin
+      const mins = e => Math.max(0, Math.min(1440, (e - d0) / 6e4));
+      let START = 8 * 60, END = 19 * 60;
+      timed.forEach(e => { START = Math.min(START, Math.floor(mins(e.start) / 60) * 60); END = Math.max(END, Math.ceil(mins(e.end) / 60) * 60); });
+      const PX = 1.1;
       const el = $('#agenda');
       el.style.height = (END - START) * PX + 'px';
       let html = '';
-      for (let h = 8; h <= 19; h++) {
+      for (let h = START / 60; h <= END / 60; h++) {
         const top = (h * 60 - START) * PX;
         html += `<div class="absolute left-0 right-0 flex items-start" style="top:${top}px">
-          <span class="w-11 -translate-y-2 text-[11px] font-medium tabular-nums text-slate-400">${String(h).padStart(2, '0')}:00</span>
+          <span class="w-11 -translate-y-2 text-[11px] font-medium tabular-nums text-slate-400">${String(h % 24).padStart(2, '0')}:00</span>
           <span class="flex-1 border-t border-dashed border-slate-200"></span></div>`;
       }
-      MEETINGS.forEach(m => {
-        const top = (toMin(m.start) - START) * PX;
-        const height = Math.max((toMin(m.end) - toMin(m.start)) * PX - 3, 26);
+
+      // Réunions qui se chevauchent : placées côte à côte
+      let cluster = [], clusterEnd = -1;
+      const flush = () => {
+        const cols = [];
+        cluster.forEach(e => {
+          let c = cols.findIndex(end => end <= e.start);
+          if (c < 0) { c = cols.length; cols.push(0); }
+          cols[c] = e.end; e.col = c;
+        });
+        cluster.forEach(e => { e.cols = cols.length; });
+        cluster = [];
+      };
+      timed.forEach(e => { if (e.start >= clusterEnd) { flush(); clusterEnd = -1; } cluster.push(e); clusterEnd = Math.max(clusterEnd, e.end); });
+      flush();
+
+      timed.forEach(e => {
+        const sMin = mins(e.start), eMin = mins(e.end);
+        const top = (sMin - START) * PX;
+        const height = Math.max((eMin - sMin) * PX - 3, 24);
         const compact = height < 44;
-        html += `<div class="meeting absolute left-12 right-1 overflow-hidden rounded-xl border-l-4 px-3 py-1.5 ${MEETING_COLORS[m.color]}" style="top:${top + 1}px;height:${height}px">
-          <p class="truncate text-sm font-semibold">${esc(m.title)}${compact ? `<span class="ml-2 text-xs font-normal opacity-60">${m.start}</span>` : ''}</p>
-          ${compact ? '' : `<p class="truncate text-xs opacity-70">${m.start} – ${m.end} · ${esc(m.place)}</p>`}
+        const s = hhmm(new Date(e.start)), en = hhmm(new Date(e.end));
+        const w = 100 / e.cols;
+        html += `<div title="${esc(e.title)} · ${s}–${en}" class="meeting absolute overflow-hidden rounded-xl border-l-4 px-3 py-1.5 ${MEETING_COLORS[e.color]}"
+            style="top:${top + 1}px;height:${height}px;left:calc(3rem + (100% - 3.25rem) * ${e.col * w / 100});width:calc((100% - 3.25rem) * ${w / 100} - 2px)">
+          <p class="truncate text-sm font-semibold">${esc(e.title)}${compact ? `<span class="ml-2 text-xs font-normal opacity-60">${s}</span>` : ''}</p>
+          ${compact ? '' : `<p class="truncate text-xs opacity-70">${s} – ${en}${e.place ? ' · ' + esc(e.place) : ''}</p>`}
         </div>`;
       });
+      if (!timed.length) html += `<div class="absolute inset-x-12 top-1/3 text-center text-sm text-slate-400">Aucune réunion — journée libre ✨</div>`;
       el.innerHTML = html;
 
-      const busy = MEETINGS.reduce((s, m) => s + toMin(m.end) - toMin(m.start), 0);
-      const free = (END - START) - busy;
-      const fmt = min => `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
+      // Résumé (temps occupé sans double-compter les chevauchements, sur 8h-19h)
+      let busy = 0, cursor = 8 * 60;
+      timed.forEach(e => {
+        const a = Math.max(mins(e.start), cursor, 8 * 60), b = Math.min(mins(e.end), 19 * 60);
+        if (b > a) { busy += b - a; cursor = b; }
+      });
+      const fmt = min => `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, '0')}`;
       $('#agendaSummary').innerHTML = [
-        ['Réunions', MEETINGS.length], ['Occupé', fmt(busy)], ['Libre', fmt(free)],
+        ['Réunions', timed.length], ['Occupé', fmt(busy)], ['Libre', fmt(11 * 60 - busy)],
       ].map(([l, v]) => `<div class="rounded-xl bg-slate-50 py-2"><p class="text-base font-bold text-slate-900">${v}</p><p class="text-[11px] text-slate-400">${l}</p></div>`).join('');
     }
+
+    function importFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const events = parseICS(String(reader.result));
+        if (!events.length) { toast('Aucun événement trouvé dans ce fichier'); return; }
+        calendar = { importedAt: Date.now(), name: file.name.replace(/\.ics$/i, ''), events };
+        try { localStorage.setItem(CAL_KEY, JSON.stringify(calendar)); } catch (e) { toast('Import ok, mais non mémorisé (stockage plein)'); }
+        renderAgenda();
+        toast(`${events.length} événements Outlook importés`);
+      };
+      reader.readAsText(file);
+    }
+
+    $('#icsInput').addEventListener('change', e => { importFile(e.target.files[0]); e.target.value = ''; });
+    $('#calClear').addEventListener('click', () => {
+      calendar = null;
+      try { localStorage.removeItem(CAL_KEY); } catch (e) { /* ignore */ }
+      renderAgenda(); toast('Calendrier retiré');
+    });
+    const shiftDay = n => { viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth(), viewDate.getDate() + n); renderAgenda(); };
+    $('#dayPrev').addEventListener('click', () => shiftDay(-1));
+    $('#dayNext').addEventListener('click', () => shiftDay(1));
+    $('#dayLabel').addEventListener('click', () => { viewDate = midnight(tomorrow); renderAgenda(); });
+
+    // Glisser-déposer d'un .ics sur la carte agenda
+    const card = $('#agendaCard');
+    card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('ring-4', 'ring-indigo-200'); });
+    card.addEventListener('dragleave', () => card.classList.remove('ring-4', 'ring-indigo-200'));
+    card.addEventListener('drop', e => { e.preventDefault(); card.classList.remove('ring-4', 'ring-indigo-200'); importFile(e.dataTransfer.files[0]); });
 
     // ---------- To-Do ----------
     function renderCategories() {
