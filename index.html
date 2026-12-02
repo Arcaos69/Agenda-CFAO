@@ -130,7 +130,7 @@
             <button id="notifBtn" hidden class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-indigo-300">🔔 Activer les notifications</button>
           </div>
           <p class="mb-2 text-[11px] text-slate-400">Glisse une tâche de ta liste dans l’agenda pour la planifier · étire le bas d’un bloc pour changer sa durée.</p>
-          <div class="relative max-h-[640px] overflow-y-auto pr-1">
+          <div id="agendaScroll" class="relative max-h-[72vh] overflow-y-auto pr-1">
             <div id="agenda" class="relative"></div>
           </div>
         </div>
@@ -140,6 +140,10 @@
       <section class="min-w-0 lg:col-span-8">
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
           <p id="todoTotal" class="text-sm text-slate-500"></p>
+          <div class="flex items-center gap-1.5 text-xs text-slate-500" title="Multiplie toutes les durées estimées (pas celles choisies à la main)">
+            Mes estimations
+            <div id="estFactor" class="flex rounded-lg bg-slate-100 p-0.5"></div>
+          </div>
           <button id="estimateAI" hidden class="rounded-xl border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-indigo-300">✦ Estimer les durées avec Claude</button>
         </div>
         <div id="categories" class="grid grid-cols-1 gap-5 md:grid-cols-2"></div>
@@ -279,13 +283,13 @@
       { start: '17:30', end: '18:00', title: 'Reporting hebdo', place: 'Teams', color: 'slate' },
     ];
     const MEETING_COLORS = {
-      indigo: 'border-indigo-500 bg-indigo-50 text-indigo-900',
-      sky: 'border-sky-500 bg-sky-50 text-sky-900',
-      violet: 'border-violet-500 bg-violet-50 text-violet-900',
-      amber: 'border-amber-500 bg-amber-50 text-amber-900',
-      rose: 'border-rose-500 bg-rose-50 text-rose-900',
-      emerald: 'border-emerald-500 bg-emerald-50 text-emerald-900',
-      slate: 'border-slate-400 bg-slate-100 text-slate-800',
+      indigo: 'border-indigo-500 bg-indigo-100 text-indigo-950',
+      sky: 'border-sky-500 bg-sky-100 text-sky-950',
+      violet: 'border-violet-500 bg-violet-100 text-violet-950',
+      amber: 'border-amber-500 bg-amber-100 text-amber-950',
+      rose: 'border-rose-500 bg-rose-100 text-rose-950',
+      emerald: 'border-emerald-500 bg-emerald-100 text-emerald-950',
+      slate: 'border-slate-500 bg-slate-200 text-slate-900',
     };
 
     // ---------- Persistance (localStorage) ----------
@@ -319,11 +323,11 @@
     // ---------- Estimation du temps de chaque tâche ----------
     // Le premier verbe/mot-clé reconnu dans la tâche donne l'ordre de grandeur ; « rapide », « complet »… ajustent.
     const DURATION_RULES = [
-      [/\b(appel(?:er|le)?|t[ée]l[ée]phoner|relanc(?:er|e)|r[ée]server|envoy(?:er|e)|transf[ée]rer|imprimer|signer|payer|confirmer|prendre (?:un )?rdv|rdv|sms|caler)\b/i, 15],
-      [/\b(r[ée]pondre|mails?|e-?mails?|v[ée]rifier|checker|regarder|lire|trier|classer|ranger|valider)\b/i, 20],
-      [/\b(r[ée]union|point|call|comit[ée]|faire le point|organiser|planifier)\b/i, 30],
-      [/\b(pr[ée]parer|r[ée]diger|[ée]crire|analyser|revue|revoir|mettre [àa] jour|mise [àa] jour|corriger|bug|tester|tests?|maquette|synth[èe]se|compte[- ]rendu|reporting|pr[ée]sentation|slides?|deck|former)\b/i, 60],
-      [/\b(sp[ée]cifi(?:er|cation)|d[ée]velopper|coder|concevoir|construire|refondre|plan|strat[ée]gi\w*|formation|business plan|budget|audit|dossier complet|projet)\b/i, 90],
+      [/\b(appel(?:er|le)?|t[ée]l[ée]phoner|relanc(?:er|e)|r[ée]server|envoy(?:er|e)|transf[ée]rer|imprimer|signer|payer|confirmer|prendre (?:un )?rdv|rdv|sms|caler)\b/i, 20],
+      [/\b(contacter|r[ée]pondre|mails?|e-?mails?|v[ée]rifier|checker|regarder|lire|trier|classer|ranger|valider|statut)\b/i, 30],
+      [/\b(r[ée]union|point|call|comit[ée]|faire le point|organiser|planifier)\b/i, 45],
+      [/\b(pr[ée]parer|r[ée]diger|[ée]crire|analyser|revue|revoir|mettre [àa] jour|mise [àa] jour|corriger|bug|tester|tests?|maquette|synth[èe]se|compte[- ]rendu|reporting|pr[ée]sentation|slides?|deck|former|am[ée]liorer|r[ée]parer|nettoyer)\b/i, 90],
+      [/\b(sp[ée]cifi(?:er|cation)|d[ée]velopper|coder|concevoir|construire|refondre|plan|strat[ée]gi\w*|formation|business plan|budget|audit|dossier complet|projet|automatiser|mettre en place|migrer)\b/i, 120],
     ];
     function estimateDuration(text) {
       let best = null;
@@ -331,13 +335,23 @@
         const m = text.match(re);
         if (m && (best === null || m.index < best.index)) best = { index: m.index, min };
       });
-      let d = best ? best.min : 30;
-      if (/\b(rapide(?:ment)?|vite|petit|juste|vite fait|2 min)\b/i.test(text)) d = Math.max(10, d / 2);
+      let d = best ? best.min : 45;
+      if (/\b(rapide(?:ment)?|vite|petit|juste|vite fait|2 min)\b/i.test(text)) d = Math.max(15, d / 2);
       if (/\b(gros|grosse|complet|compl[èe]te|tout|toute|enti[èe]re?|approfondi|en d[ée]tail)\b/i.test(text)) d *= 1.5;
       return Math.max(5, Math.round(d / 5) * 5);
     }
     // Tâches déjà existantes sans durée : estimation automatique
-    Object.values(tasks).forEach(list => list.forEach(t => { if (!t.dur) { t.dur = estimateDuration(t.text); t.est = true; } }));
+    // Coefficient personnel appliqué à toutes les durées estimées (pas à celles choisies à la main)
+    let estFactor = 1;
+    try { estFactor = +localStorage.getItem('planner.estfactor.v1') || 1; } catch (e) { /* défaut */ }
+    const round5 = m => Math.max(5, Math.round(m / 5) * 5);
+    function applyEstimate(t) {
+      if (!t.est) return;
+      if (!t.ai || !t.base) t.base = estimateDuration(t.text);
+      t.dur = Math.min(600, round5(t.base * estFactor));
+    }
+    // Tâches sans durée, ou durées estimées : recalcul avec les règles actuelles
+    Object.values(tasks).forEach(list => list.forEach(t => { if (!t.dur) t.est = true; applyEstimate(t); }));
     const fmtShort = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? pad2(m % 60) : ''}`;
     const DUR_PRESETS = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240];
 
@@ -625,6 +639,7 @@
     const MARKER_RE = /t[ée]l[ée] ?travail|remote|home ?office|\bwfh\b|domicile|pr[ée]sentiel|sur site|on ?site|au bureau|d[ée]placement|working elsewhere/i;
     const isMarker = e => e.busy === 4 || e.end - e.start >= 6 * 3600e3 || (MARKER_RE.test(e.title) && e.end - e.start >= 2 * 3600e3);
 
+    let lastScrolledDay = null;
     function renderAgenda() {
       const day = viewDate, d0 = day.getTime();
       const diff = dayDiff(new Date(), day);
@@ -664,7 +679,7 @@
       timed.forEach(e => { START = Math.min(START, Math.floor(mins(e.start) / 60) * 60); END = Math.max(END, Math.ceil(mins(e.end) / 60) * 60); });
       const ww = workWindow(day);
       if (ww) { START = Math.min(START, Math.floor(ww.start / 60) * 60); END = Math.max(END, Math.ceil((ww.end + 15) / 60) * 60); }
-      const PX = 1.1;
+      const PX = 1.6;
       const el = $('#agenda');
       el.style.height = (END - START) * PX + 'px';
       let html = '';
@@ -672,7 +687,8 @@
         const top = (h * 60 - START) * PX;
         html += `<div class="absolute left-0 right-0 flex items-start" style="top:${top}px">
           <span class="w-11 -translate-y-2 text-[11px] font-medium tabular-nums text-slate-400">${String(h % 24).padStart(2, '0')}:00</span>
-          <span class="flex-1 border-t border-dashed border-slate-200"></span></div>`;
+          <span class="flex-1 border-t border-slate-200/80"></span></div>`;
+        if (h < END / 60) html += `<div class="absolute left-11 right-0 border-t border-dotted border-slate-100" style="top:${top + 30 * PX}px"></div>`;
       }
 
       // Horaires : hors travail grisé, pause déjeuner, heure de départ
@@ -720,37 +736,53 @@
 
       const pos = it => {
         const w = 100 / it.cols;
-        return `top:${(it.s - START) * PX + 1}px;height:${Math.max((it.en - it.s) * PX - 3, 22)}px;left:calc(3rem + (100% - 3.25rem) * ${it.col * w / 100});width:calc((100% - 3.25rem) * ${w / 100} - 2px)`;
+        return `top:${(it.s - START) * PX + 1}px;height:${Math.max((it.en - it.s) * PX - 2, 15)}px;left:calc(3rem + (100% - 3.25rem) * ${it.col * w / 100});width:calc((100% - 3.25rem) * ${w / 100} - 3px)`;
       };
+      const durTxt = m => fmtShort(Math.round(m));
       items.forEach(it => {
-        const compact = (it.en - it.s) * PX < 44;
+        const h = (it.en - it.s) * PX;
+        const size = h < 30 ? 'xs' : h < 52 ? 'sm' : 'lg';
         if (it.type === 'meeting') {
           const e = it.e, s = hhmm(new Date(e.start)), en = hhmm(new Date(e.end));
-          html += `<div title="${esc(e.title)} · ${s}–${en}" class="meeting absolute overflow-hidden rounded-xl border-l-4 px-3 py-1.5 ${MEETING_COLORS[e.color]} ${e.busy === 0 ? 'border-dashed opacity-60' : ''}" style="${pos(it)}">
-            <p class="truncate text-sm font-semibold">${esc(e.title)}${compact ? `<span class="ml-2 text-xs font-normal opacity-60">${s}</span>` : ''}</p>
-            ${compact ? '' : `<p class="truncate text-xs opacity-70">${s} – ${en}${e.place ? ' · ' + esc(e.place) : ''}</p>`}
+          const mc = MEETING_COLORS[e.color] || MEETING_COLORS.slate;
+          html += `<div title="${esc(e.title)} · ${s}–${en}" class="meeting absolute overflow-hidden rounded-lg border-l-[3px] ${mc} ${size === 'xs' ? 'px-2 py-0' : 'px-2.5 py-1'} ${e.busy === 0 ? 'opacity-60' : ''}" style="${pos(it)}">
+            <div class="flex items-baseline gap-2 ${size === 'xs' ? 'leading-[13px]' : ''}">
+              <p class="min-w-0 flex-1 truncate text-[12.5px] font-semibold">${esc(e.title)}</p>
+              ${size !== 'lg' ? `<span class="shrink-0 text-[10.5px] tabular-nums opacity-70">${s}</span>` : ''}
+            </div>
+            ${size === 'lg' ? `<p class="truncate text-[11px] tabular-nums opacity-75">${s}–${en}${e.place ? ' · ' + esc(e.place) : ''}</p>` : ''}
           </div>`;
           return;
         }
         const p = it.p, found = p.kind === 'task' ? findTask(p.taskId) : null;
         const cat = found?.cat || CATEGORIES.find(c => c.id === p.cat);
         const done = !!found?.t.done, text = found ? found.t.text : p.text;
-        const style = p.kind === 'break' ? 'bg-amber-50 text-amber-800 border-amber-300 border-dashed'
-          : p.kind === 'ritual' ? 'bg-emerald-50 text-emerald-800 border-emerald-500'
-          : `${cat?.soft || 'bg-slate-100 text-slate-700'} ${cat?.border || 'border-slate-400'}`;
-        const lead = p.kind === 'task'
-          ? `<input type="checkbox" data-plan-check ${done ? 'checked' : ''} class="h-3.5 w-3.5 shrink-0 cursor-pointer ${cat?.check || ''}" />`
-          : `<span class="shrink-0">${p.kind === 'break' ? '☕' : '📝'}</span>`;
         const movable = p.kind !== 'ritual';
-        html += `<div data-plan="${p.id}" draggable="${movable}" title="${esc(text)}" class="plan group/plan absolute z-[15] overflow-hidden rounded-xl border-l-4 px-2.5 py-1 shadow-sm ring-1 ring-black/5 ${style} ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${p.auto ? 'border-dotted' : ''}" style="${pos(it)}">
-          <div class="flex items-center gap-1.5">
+        const del = movable ? `<button data-plan-del aria-label="Retirer de l’agenda" class="shrink-0 rounded p-0.5 text-slate-400 opacity-0 transition hover:bg-slate-100 hover:text-rose-500 group-hover/plan:opacity-100"><svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : '';
+        const resize = movable ? '<div data-resize title="Étirer pour changer la durée" class="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"></div>' : '';
+        const common = `data-plan="${p.id}" draggable="${movable}" title="${esc(text)} · ${fmtHM(p.start)}–${fmtHM(p.start + p.dur)}"`;
+
+        if (p.kind === 'break') {
+          html += `<div ${common} class="plan group/plan absolute z-[15] flex cursor-grab items-center justify-center gap-1 rounded-md border border-dashed border-amber-300 bg-amber-50/90 text-[10.5px] font-medium leading-none text-amber-700 active:cursor-grabbing" style="${pos(it)}">
+            ☕ Pause · ${durTxt(p.dur)}<span data-time class="hidden"></span>${del}${resize}</div>`;
+          return;
+        }
+        const ritual = p.kind === 'ritual';
+        const bar = ritual ? 'bg-emerald-500' : (cat?.dot || 'bg-slate-400');
+        const box = ritual ? 'bg-emerald-50 ring-emerald-200' : 'bg-white ring-slate-200';
+        const lead = ritual
+          ? '<span class="shrink-0 text-[11px]">📝</span>'
+          : `<input type="checkbox" data-plan-check ${done ? 'checked' : ''} class="h-3.5 w-3.5 shrink-0 cursor-pointer ${cat?.check || ''}" />`;
+        html += `<div ${common} class="plan group/plan absolute z-[15] overflow-hidden rounded-lg shadow-sm ring-1 ${box} ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${done ? 'opacity-55' : ''}" style="${pos(it)}">
+          <span class="absolute inset-y-0 left-0 w-[3px] ${bar}"></span>
+          <div class="flex items-center gap-1.5 pl-2.5 pr-1.5 ${size === 'xs' ? 'h-full' : 'pt-1'}">
             ${lead}
-            <p class="min-w-0 flex-1 truncate text-[13px] font-semibold ${done ? 'line-through opacity-50' : ''}">${esc(text)}</p>
-            <span data-time class="shrink-0 text-[10px] tabular-nums opacity-60">${compact ? fmtHM(p.start) : ''}</span>
-            ${movable ? `<button data-plan-del aria-label="Retirer de l’agenda" class="shrink-0 rounded p-0.5 opacity-0 transition hover:bg-white/70 group-hover/plan:opacity-100"><svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}
+            <p class="min-w-0 flex-1 truncate text-[12.5px] font-medium ${ritual ? 'text-emerald-800' : 'text-slate-800'} ${done ? 'line-through' : ''}">${esc(text)}</p>
+            <span data-time class="shrink-0 text-[10.5px] tabular-nums text-slate-400">${size === 'lg' ? durTxt(p.dur) : fmtHM(p.start)}</span>
+            ${del}
           </div>
-          ${compact ? '' : `<p data-time class="text-[11px] tabular-nums opacity-60">${fmtHM(p.start)}–${fmtHM(p.start + p.dur)}</p>`}
-          ${movable ? '<div data-resize title="Étirer pour changer la durée" class="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"></div>' : ''}
+          ${size === 'lg' ? `<p data-time class="pl-[30px] text-[11px] tabular-nums text-slate-400">${fmtHM(p.start)}–${fmtHM(p.start + p.dur)}</p>` : ''}
+          ${resize}
         </div>`;
       });
       const school = schoolEvent(day);
@@ -766,6 +798,11 @@
       } else if (!items.length) html += `<div class="absolute inset-x-12 top-1/3 text-center text-sm text-slate-400">Aucune réunion — journée libre ✨</div>`;
       el.innerHTML = html;
       agendaGeo = { START, PX };
+      if (lastScrolledDay !== dateKey(day)) {
+        lastScrolledDay = dateKey(day);
+        const target = win ? win.start : 9 * 60;
+        $('#agendaScroll').scrollTop = Math.max(0, (target - START) * PX - 24);
+      }
 
       // Résumé : réunions, tâches planifiées et temps libre pendant les heures de travail
       const covered = new Uint8Array(1440);
@@ -852,7 +889,7 @@
       return all.filter(e => !(e.allDay || e.end - e.start >= DAY || isMarker(e)));
     }
 
-    let agendaGeo = { START: 480, PX: 1.1 };
+    let agendaGeo = { START: 480, PX: 1.6 };
     const agendaEl = $('#agenda');
     const minuteAt = y => agendaGeo.START + (y - agendaEl.getBoundingClientRect().top) / agendaGeo.PX;
 
@@ -951,7 +988,7 @@
     });
 
     // Proposition automatique : tâches dans les créneaux libres + pauses régulières
-    const FOCUS_MAX = 90, BREAK_DUR = 10;
+    const FOCUS_MAX = 90, BREAK_DUR = 10, TASK_GAP = 5;
     function proposePlan() {
       const day = viewDate, w = workWindow(day);
       if (!w) { toast('Pas de journée de travail ce jour-là'); return; }
@@ -992,7 +1029,7 @@
         const { t: task, c } = queue.splice(i, 1)[0];
         const dur = task.dur || 30;
         added.push({ id: uid(), kind: 'task', taskId: task.id, text: task.text, cat: c.id, start: t, dur, auto: true });
-        t += dur; focus += dur;
+        t = Math.min(t + dur + TASK_GAP, nextBusy); focus += dur;
       }
       plans[dateKey(day)] = [...kept, ...added];
       savePlans(); renderAgenda();
@@ -1417,7 +1454,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       btn.textContent = 'Claude estime…'; btn.disabled = true;
       try {
         const sample = await window.claude.use('sample');
-        const prompt = `Estime de façon réaliste le temps nécessaire (en minutes, multiple de 5, entre 5 et 480) pour chaque tâche professionnelle ou personnelle ci-dessous, pour une personne qui travaille en trade finance (crédit documentaire, garanties) et développe une application.
+        const prompt = `Estime de façon réaliste, voire généreuse, le temps nécessaire (en minutes, multiple de 5, entre 10 et 480) : compte la préparation, les interruptions, les allers-retours et la relecture, car ces tâches sont presque toujours sous-estimées. Donne-le pour chaque tâche professionnelle ou personnelle ci-dessous, pour une personne qui travaille en trade finance (crédit documentaire, garanties) et développe une application.
 Réponds uniquement avec un tableau JSON, par exemple : [{"i":0,"minutes":30}]
 
 ${list.map(({ t, c }, i) => `${i}. [${c.name}] ${t.text}`).join('\n')}`;
@@ -1426,7 +1463,7 @@ ${list.map(({ t, c }, i) => `${i}. [${c.name}] ${t.text}`).join('\n')}`;
         (Array.isArray(res) ? res : []).forEach(r => {
           const item = list[r?.i], m = +r?.minutes;
           if (!item || !(m >= 5)) return;
-          item.t.dur = Math.min(480, Math.round(m / 5) * 5); n++;
+          item.t.base = round5(m); item.t.ai = true; applyEstimate(item.t); n++;
         });
         saveTasks(); renderCategories();
         toast(`${n} durée${n > 1 ? 's' : ''} estimée${n > 1 ? 's' : ''} par Claude`);
@@ -1435,6 +1472,19 @@ ${list.map(({ t, c }, i) => `${i}. [${c.name}] ${t.text}`).join('\n')}`;
       } finally { btn.textContent = label; btn.disabled = false; }
     }
     $('#estimateAI').addEventListener('click', estimateWithClaude);
+    function paintFactor() {
+      $('#estFactor').innerHTML = [1, 1.25, 1.5, 2].map(f => `<button data-f="${f}" class="rounded-md px-2 py-0.5 font-semibold tabular-nums transition ${f === estFactor ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}">×${String(f).replace('.', ',')}</button>`).join('');
+    }
+    paintFactor();
+    $('#estFactor').addEventListener('click', e => {
+      const b = e.target.closest('[data-f]');
+      if (!b) return;
+      estFactor = +b.dataset.f;
+      try { localStorage.setItem('planner.estfactor.v1', String(estFactor)); } catch (err) { /* ignore */ }
+      Object.values(tasks).forEach(list => list.forEach(applyEstimate));
+      saveTasks(); paintFactor(); renderCategories();
+      toast(`Durées estimées ×${String(estFactor).replace('.', ',')}`);
+    });
     (async () => { if (await window.claude?.use?.('sample').catch(() => null)) $('#estimateAI').hidden = false; })();
 
     // ----- Déplacement des tâches entre catégories -----
@@ -1522,7 +1572,7 @@ ${list.map(({ t, c }, i) => `${i}. [${c.name}] ${t.text}`).join('\n')}`;
       const input = $(`[data-input="${cat.id}"]`);
       const text = input.value.trim();
       if (!text) { input.focus(); return; }
-      const t = { id: uid(), text, done: false, dur: estimateDuration(text), est: true };
+      const t = { id: uid(), text, done: false, est: true }; applyEstimate(t);
       tasks[cat.id].push(t);
       $(`[data-list="${cat.id}"]`).appendChild(taskEl(cat, t));
       input.value = '';
@@ -1552,7 +1602,7 @@ ${list.map(({ t, c }, i) => `${i}. [${c.name}] ${t.text}`).join('\n')}`;
         $(`[data-bar="${c.id}"]`).style.width = list.length ? (d / list.length * 100) + '%' : '0%';
       });
       $('#progressText').textContent = `${done} / ${total}`;
-      $('#todoTotal').innerHTML = `Reste à faire (hors perso) : <strong class="text-slate-800">${fmtShort(restMin)}</strong> · durées en <span class="text-slate-400">~gris</span> = estimées, clic pour ajuster`;
+      $('#todoTotal').innerHTML = `Reste à faire (hors perso) : <strong class="text-slate-800">${fmtShort(restMin)}</strong> · <span class="text-slate-400">~gris</span> = estimé`;
       $('#ring').style.strokeDashoffset = 100.5 - (total ? done / total : 0) * 100.5;
     }
 
@@ -1601,7 +1651,7 @@ ${list.map(({ t, c }, i) => `${i}. [${c.name}] ${t.text}`).join('\n')}`;
       text.split(/\r?\n/).forEach(line => {
         if (!line.trim() || /^\s*(?:salut|bonjour|hello|coucou|merci|cordialement|bonne (?:soir[ée]e|journ[ée]e)|bises)\b/i.test(line) || /:\s*$/.test(line)) return;
         line.split(/;|\s+\+\s+|(?<=[.!?])\s+(?=[A-ZÀ-Ý])|,?\s+(?:puis|et ensuite|et aussi|ensuite)\s+|\s+et\s+(?=[a-zà-ÿ]+(?:er|ir|re)\b)|,\s+(?:et\s+)?(?=(?:penser|ne pas oublier|faire|appeler|envoyer|relancer|pr[ée]parer|r[ée]server|acheter|lire|valider|v[ée]rifier|finir|terminer|prendre|organiser|mettre|caler|planifier)\b)/i)
-          .forEach(p => { const c = cleanTask(p || ''); if (c.length > 2) parts.push({ text: c, category: guessCategory(p), dur: estimateDuration(c) }); });
+          .forEach(p => { const c = cleanTask(p || ''); if (c.length > 2) parts.push({ text: c, category: guessCategory(p), base: estimateDuration(c) }); });
       });
       return parts.filter((p, i) => parts.findIndex(q => q.text === p.text) === i);
     }
@@ -1614,7 +1664,7 @@ ${list.map(({ t, c }, i) => `${i}. [${c.name}] ${t.text}`).join('\n')}`;
 2. Réécris chaque tâche en français, claire et courte : un verbe à l'infinitif en tête, les noms, dates et montants conservés, sans fautes.
 3. Classe chaque tâche dans une seule catégorie :
 ${cats}
-4. Estime le temps réaliste de chaque tâche en minutes (multiple de 5).
+4. Estime le temps réaliste, voire généreux, de chaque tâche en minutes (multiple de 5) : compte la préparation, les interruptions et les allers-retours.
 Réponds uniquement avec un tableau JSON, par exemple : [{"text":"Relancer Karim sur la LC Sénégal","category":"pro-ct","minutes":15}]
 
 Texte :
@@ -1624,7 +1674,7 @@ ${text}
       const res = await sample.json(prompt);
       if (!Array.isArray(res)) throw { code: 'invalid_json' };
       return res.filter(r => r && typeof r.text === 'string' && r.text.trim().length > 2)
-        .map(r => ({ text: r.text.trim().slice(0, 200), category: CATEGORIES.some(c => c.id === r.category) ? r.category : guessCategory(r.text), dur: +r.minutes >= 5 ? Math.min(480, Math.round(+r.minutes / 5) * 5) : estimateDuration(r.text) }));
+        .map(r => ({ text: r.text.trim().slice(0, 200), category: CATEGORIES.some(c => c.id === r.category) ? r.category : guessCategory(r.text), base: +r.minutes >= 5 ? round5(+r.minutes) : estimateDuration(r.text), ai: +r.minutes >= 5 }));
     }
 
     const modal = $('#pasteModal');
@@ -1678,12 +1728,12 @@ ${text}
       btn.textContent = useAI ? 'Claude analyse…' : 'Tri…'; btn.disabled = true;
       try {
         const list = useAI ? await aiSplit(text) : localSplit(text);
-        proposals = list.map(p => ({ ...p, on: true }));
+        proposals = list.map(p => ({ ...p, dur: Math.min(600, round5(p.base * estFactor)), on: true }));
         showStep(2); renderProposals();
       } catch (err) {
         if (err?.code === 'not_granted') { aiAvailable = false; showStep(1); toast('Claude non autorisé : tri rapide utilisé'); }
         else toast(err?.code === 'rate_limited' ? 'Claude est occupé, réessaie dans un instant' : 'Analyse impossible, tri rapide utilisé');
-        proposals = localSplit(text).map(p => ({ ...p, on: true }));
+        proposals = localSplit(text).map(p => ({ ...p, dur: Math.min(600, round5(p.base * estFactor)), on: true }));
         showStep(2); renderProposals();
       } finally { btn.textContent = label; btn.disabled = false; }
     }
@@ -1694,7 +1744,7 @@ ${text}
       const chosen = proposals.filter(p => p.on && p.text.trim());
       chosen.forEach(p => {
         const cat = CATEGORIES.find(c => c.id === p.category) || CATEGORIES[0];
-        const t = { id: uid(), text: p.text.trim(), done: false, dur: p.dur || estimateDuration(p.text), est: !p.durSet };
+        const t = { id: uid(), text: p.text.trim(), done: false, dur: p.dur, est: !p.durSet, base: p.base, ai: !!p.ai };
         tasks[cat.id].push(t);
         $(`[data-list="${cat.id}"]`).appendChild(taskEl(cat, t));
       });
