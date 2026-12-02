@@ -361,7 +361,9 @@
       return t + rem;
     }
     // Journée d'école : événement « École / Cours / Alternance… » sur la journée (ou d'au moins 4 h)
-    const SCHOOL_RE = /[ée]cole|school|\bcours\b|alternance|campus|universit|fac\b|partiel|examen/i;
+    const SCHOOL_RE = /[ée]cole|school|\bcours\b|alternance|campus|universit|fac\b|partiel|examen|cong[ée]s?\b|vacances|\brtt\b|f[ée]ri[ée]|\booo\b|out of office/i;
+    const STUDY_RE = /[ée]cole|school|\bcours\b|alternance|campus|universit|fac\b|partiel|examen/i;
+    const offLabel = e => STUDY_RE.test(e.title) ? { icon: '🎓', text: 'Journée école', short: 'École' } : { icon: '🌴', text: 'Journée off', short: 'Off' };
     function schoolEvent(day) {
       if (typeof calendar === 'undefined' || !calendar) return null;
       return occurrencesOn(day).find(e => SCHOOL_RE.test(e.title) && (e.allDay || e.end - e.start >= 4 * 3600e3)) || null;
@@ -385,7 +387,7 @@
     let leaveToastShown = false;
     function updateDayCard() {
       const top = $('#dayCardTop'), main = $('#dayCardMain'), bar = $('#dayCardBar');
-      if (isSchoolDay(new Date()) && !arrival?.time) { top.textContent = 'Aujourd’hui'; main.textContent = 'Journée école 🎓'; bar.style.width = '0%'; return; }
+      if (isSchoolDay(new Date()) && !arrival?.time) { const o = offLabel(schoolEvent(new Date())); top.textContent = 'Aujourd’hui'; main.textContent = `${o.text} ${o.icon}`; bar.style.width = '0%'; return; }
       if (arrival?.off) { top.textContent = 'Aujourd’hui'; main.textContent = 'Pas au bureau'; bar.style.width = '0%'; return; }
       if (!arrival) { top.textContent = 'Journée'; main.textContent = 'Saisir mon arrivée'; bar.style.width = '0%'; return; }
       const a = toMin(arrival.time), l = leaveAt(a), n = nowMin();
@@ -496,6 +498,8 @@
           case 'SUMMARY': ev.title = unescapeICS(value); break;
           case 'LOCATION': ev.place = unescapeICS(value); break;
           case 'STATUS': ev.cancelled = value.toUpperCase() === 'CANCELLED'; break;
+          case 'X-MICROSOFT-CDO-BUSYSTATUS': ev.busy = { FREE: 0, TENTATIVE: 1, BUSY: 2, OOF: 3, WORKINGELSEWHERE: 4 }[value.toUpperCase()]; break;
+          case 'TRANSP': if (value.toUpperCase() === 'TRANSPARENT' && ev.busy == null) ev.busy = 0; break;
           case 'DTSTART': { const d = icsDate(value, params); if (d) { ev.start = d.t; ev.allDay = d.allDay; } break; }
           case 'DTEND': { const d = icsDate(value, params); if (d) ev.end = d.t; break; }
           case 'DURATION': {
@@ -590,6 +594,12 @@
       });
     }
 
+    // Événement qui décrit la journée plutôt qu'une réunion : télétravail, présentiel, bloc de 6 h et plus,
+    // ou statut Outlook « Travail ailleurs »
+    const REMOTE_RE = /t[ée]l[ée] ?travail|remote|home ?office|\bwfh\b|domicile/i;
+    const MARKER_RE = /t[ée]l[ée] ?travail|remote|home ?office|\bwfh\b|domicile|pr[ée]sentiel|sur site|on ?site|au bureau|d[ée]placement|working elsewhere/i;
+    const isMarker = e => e.busy === 4 || e.end - e.start >= 6 * 3600e3 || (MARKER_RE.test(e.title) && e.end - e.start >= 2 * 3600e3);
+
     function renderAgenda() {
       const day = viewDate, d0 = day.getTime();
       const diff = dayDiff(new Date(), day);
@@ -599,7 +609,7 @@
 
       const imported = !!calendar;
       const all = imported ? occurrencesOn(day) : demoOn(day);
-      const allDay = all.filter(e => e.allDay || e.end - e.start >= DAY);
+      const allDay = all.filter(e => e.allDay || e.end - e.start >= DAY || isMarker(e));
       const timed = all.filter(e => !allDay.includes(e)).sort((a, b) => a.start - b.start);
       timed.forEach((e, i) => { e.color = e.color || PALETTE[i % PALETTE.length]; });
 
@@ -615,7 +625,13 @@
       }
       $('#calClear').classList.toggle('hidden', !imported);
 
-      $('#allDay').innerHTML = allDay.map(e => `<span class="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">Journée · ${esc(e.title)}</span>`).join('');
+      $('#allDay').innerHTML = allDay.map(e => {
+        const whole = e.allDay || e.end - e.start >= DAY;
+        const remote = REMOTE_RE.test(e.title);
+        const cls = remote ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-700';
+        const when = whole ? 'Journée' : `${hhmm(new Date(e.start))}–${hhmm(new Date(e.end))}`;
+        return `<span title="${esc(e.title)}" class="max-w-full truncate rounded-lg px-2 py-1 text-xs font-medium ${cls}">${remote ? '🏠 ' : ''}${esc(e.title)} · ${when}</span>`;
+      }).join('');
 
       // Plage horaire : 8h-19h, étendue si besoin
       const mins = e => Math.max(0, Math.min(1440, (e - d0) / 6e4));
@@ -679,7 +695,7 @@
         const compact = height < 44;
         const s = hhmm(new Date(e.start)), en = hhmm(new Date(e.end));
         const w = 100 / e.cols;
-        html += `<div title="${esc(e.title)} · ${s}–${en}" class="meeting absolute overflow-hidden rounded-xl border-l-4 px-3 py-1.5 ${MEETING_COLORS[e.color]}"
+        html += `<div title="${esc(e.title)} · ${s}–${en}" class="meeting absolute overflow-hidden rounded-xl border-l-4 px-3 py-1.5 ${MEETING_COLORS[e.color]} ${e.busy === 0 ? 'border-dashed opacity-60' : ''}"
             style="top:${top + 1}px;height:${height}px;left:calc(3rem + (100% - 3.25rem) * ${e.col * w / 100});width:calc((100% - 3.25rem) * ${w / 100} - 2px)">
           <p class="truncate text-sm font-semibold">${esc(e.title)}${compact ? `<span class="ml-2 text-xs font-normal opacity-60">${s}</span>` : ''}</p>
           ${compact ? '' : `<p class="truncate text-xs opacity-70">${s} – ${en}${e.place ? ' · ' + esc(e.place) : ''}</p>`}
@@ -690,8 +706,8 @@
         html += `<div class="school-band absolute inset-y-0 left-11 right-0 z-20 rounded-xl"></div>
           <div class="absolute inset-x-12 top-10 z-30 flex justify-center">
             <div class="rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 text-center shadow-soft">
-              <p class="text-2xl">🎓</p>
-              <p class="mt-1 text-sm font-bold text-slate-800">Journée école</p>
+              <p class="text-2xl">${offLabel(school).icon}</p>
+              <p class="mt-1 text-sm font-bold text-slate-800">${offLabel(school).text}</p>
               <p class="max-w-[14rem] truncate text-xs text-slate-400">${esc(school.title)} · pas de travail à planifier</p>
             </div>
           </div>`;
@@ -700,7 +716,7 @@
 
       // Résumé : temps en réunion pendant les heures de travail (pause déduite)
       const covered = new Uint8Array(1440);
-      timed.forEach(e => { for (let m = Math.floor(mins(e.start)); m < Math.ceil(mins(e.end)); m++) covered[m] = 1; });
+      timed.filter(e => e.busy !== 0).forEach(e => { for (let m = Math.floor(mins(e.start)); m < Math.ceil(mins(e.end)); m++) covered[m] = 1; });
       const ws = win ? win.start : 8 * 60, we = win ? win.end : 19 * 60;
       let busy = 0, total = 0;
       for (let m = Math.floor(ws); m < we; m++) {
@@ -709,7 +725,7 @@
       }
       const fmt = min => `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, '0')}`;
       $('#agendaSummary').innerHTML = (school
-        ? [['Journée', 'École'], ['Travail', '—'], ['Réunions', timed.length]]
+        ? [['Journée', offLabel(school).short], ['Travail', '—'], ['Réunions', timed.length]]
         : [['Réunions', timed.length], ['En réunion', fmt(busy)], [win ? 'Libre (travail)' : 'Libre', fmt(total - busy)]]
       ).map(([l, v]) => `<div class="rounded-xl bg-slate-50 py-2"><p class="text-base font-bold text-slate-900">${v}</p><p class="text-[11px] text-slate-400">${l}</p></div>`).join('');
     }
@@ -768,7 +784,7 @@ while ($a -ne $null -and $n -lt 3000) {
   $n++
   if ($a.MeetingStatus -ne 5 -and $a.MeetingStatus -ne 7) {
     [void]$out.Add([pscustomobject]@{
-      title = [string]$a.Subject; place = [string]$a.Location; allDay = [bool]$a.AllDayEvent
+      title = [string]$a.Subject; place = [string]$a.Location; allDay = [bool]$a.AllDayEvent; busy = [int]$a.BusyStatus
       start = ([DateTimeOffset]$a.Start).ToUnixTimeMilliseconds(); end = ([DateTimeOffset]$a.End).ToUnixTimeMilliseconds()
     })
   }
@@ -792,7 +808,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
         if (res.code !== 0) throw new Error((res.stderr || 'erreur PowerShell').split('\n')[0]);
         const raw = JSON.parse(res.stdout.trim() || '[]');
         const events = (Array.isArray(raw) ? raw : [raw]).map(e => ({
-          title: e.title || '(Sans objet)', place: e.place || '', start: e.start, end: e.end, allDay: e.allDay, exdates: [],
+          title: e.title || '(Sans objet)', place: e.place || '', start: e.start, end: e.end, allDay: e.allDay, busy: e.busy, exdates: [],
         }));
         calendar = { importedAt: Date.now(), name: 'synchro auto', auto: true, events };
         try { localStorage.setItem(CAL_KEY, JSON.stringify(calendar)); } catch (e) { /* ignore */ }
