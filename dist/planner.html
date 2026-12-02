@@ -24,6 +24,15 @@
     @keyframes pop { 50% { transform: scale(1.25); } }
     .meeting { transition: transform .2s ease, box-shadow .2s ease; }
     .meeting:hover { transform: translateX(3px); box-shadow: 0 6px 18px -8px rgba(16,24,40,.25); }
+    ul[data-list] { min-height: 44px; border-radius: .75rem; transition: background-color .2s ease, box-shadow .2s ease; }
+    ul[data-list]:empty::before { content: 'Glisse une tâche ici'; display: flex; align-items: center; justify-content: center; height: 44px; border: 1.5px dashed #e2e8f0; border-radius: .75rem; font-size: 12px; color: #94a3b8; }
+    ul[data-list].drop-over { background: #eef2ff; box-shadow: inset 0 0 0 2px #c7d2fe; }
+    li.dragging { opacity: .35; }
+    li.drop-line { box-shadow: 0 -2px 0 0 #6366f1; }
+    li.moved { animation: flash 1s ease; }
+    @keyframes flash { 0% { background: #e0e7ff; } 100% { background: transparent; } }
+    .lunch-band { background: repeating-linear-gradient(135deg, #fef3c7 0 6px, #fffbeb 6px 12px); }
+    .off-band { background: repeating-linear-gradient(135deg, #f1f5f9 0 6px, #f8fafc 6px 12px); }
     .ring { transition: stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1); }
     ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 9px; }
   </style>
@@ -44,6 +53,17 @@
         <p class="mt-1 text-slate-500">10 minutes pour une journée claire.</p>
       </div>
       <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+        <!-- Journée de travail -->
+        <button id="dayCard" class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 text-left shadow-soft backdrop-blur transition hover:border-indigo-300">
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12M9 21v-6h6v6"/></svg>
+          </span>
+          <span class="min-w-[8.5rem]">
+            <span id="dayCardTop" class="block text-xs text-slate-400">Journée</span>
+            <span id="dayCardMain" class="block font-semibold tabular-nums text-slate-800">—</span>
+            <span class="mt-1 block h-1 w-full overflow-hidden rounded-full bg-slate-100"><span id="dayCardBar" class="block h-full w-0 rounded-full bg-emerald-500 transition-all duration-700"></span></span>
+          </span>
+        </button>
         <!-- Coller un texte -->
         <button id="pasteBtn" class="flex items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-soft transition hover:bg-slate-700">
           <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10">
@@ -126,6 +146,37 @@
   </div>
 
   <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+
+  <!-- Fenêtre : heure d'arrivée -->
+  <div id="arrivalModal" hidden class="fixed inset-0 z-50">
+    <div data-close-arrival class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"></div>
+    <div class="relative mx-auto mt-[10vh] w-[min(440px,calc(100%-32px))] overflow-hidden rounded-3xl bg-white shadow-2xl task-enter">
+      <form id="arrivalForm" class="p-6">
+        <p class="text-sm font-medium text-emerald-600">Bonjour 👋</p>
+        <h2 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">À quelle heure es-tu arrivé ?</h2>
+        <div class="mt-5 flex items-center gap-3">
+          <input id="arrivalInput" type="time" required class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-2xl font-bold tabular-nums text-slate-900 outline-none focus:border-transparent focus:bg-white focus:ring-4 focus:ring-emerald-200" />
+          <button type="button" id="arrivalNow" class="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300">Maintenant</button>
+          <button type="button" id="arrivalUsual" class="rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:border-slate-300">9:20</button>
+        </div>
+        <p class="mt-4 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Tu pourras partir à <strong id="arrivalLeave" class="text-lg tabular-nums">—</strong></p>
+        <details class="mt-4 text-sm text-slate-500">
+          <summary class="cursor-pointer select-none hover:text-slate-800">Mes horaires habituels</summary>
+          <div class="mt-3 grid grid-cols-2 gap-3">
+            <label class="text-xs">Début<input id="wStart" type="time" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800" /></label>
+            <label class="text-xs">Fin<input id="wEnd" type="time" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800" /></label>
+            <label class="text-xs">Pause début<input id="wLunchS" type="time" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800" /></label>
+            <label class="text-xs">Pause fin<input id="wLunchE" type="time" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800" /></label>
+          </div>
+          <p id="wSummary" class="mt-2 text-xs text-slate-400"></p>
+        </details>
+        <div class="mt-6 flex flex-wrap items-center justify-end gap-2">
+          <button type="button" id="arrivalOff" class="mr-auto text-sm text-slate-400 hover:text-slate-700">Pas au bureau aujourd’hui</button>
+          <button type="submit" class="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-700">Valider</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Fenêtre : coller un texte -->
   <div id="pasteModal" hidden class="fixed inset-0 z-40">
@@ -238,6 +289,115 @@
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
     const dateStr = tomorrow.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     $('#dateTitle').textContent = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
+
+    // ---------- Horaires de travail & heure d'arrivée ----------
+    const WORK_KEY = 'planner.work.v1', ARR_KEY = 'planner.arrival.v1';
+    let work = { start: '09:20', end: '17:00', lunchStart: '12:00', lunchEnd: '13:30' };
+    try { Object.assign(work, JSON.parse(localStorage.getItem(WORK_KEY)) || {}); } catch (e) { /* défaut */ }
+    const pad2 = n => String(n).padStart(2, '0');
+    const dateKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const fmtHM = m => `${Math.floor(m / 60)}:${pad2(Math.round(m % 60))}`;
+    const toInput = m => `${pad2(Math.floor(m / 60))}:${pad2(Math.round(m % 60))}`;
+    const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)}h${pad2(Math.round(m % 60))}` : `${Math.round(m)} min`;
+    const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+    const isWeekday = d => d.getDay() !== 0 && d.getDay() !== 6;
+    const openedOn = dateKey(new Date());
+
+    let arrival = null; // { date, time } ou { date, off: true }
+    try { arrival = JSON.parse(localStorage.getItem(ARR_KEY)); } catch (e) { arrival = null; }
+    if (arrival?.date !== openedOn) arrival = null;
+
+    const lunchMin = () => Math.max(0, toMin(work.lunchEnd) - toMin(work.lunchStart));
+    const requiredMin = () => toMin(work.end) - toMin(work.start) - lunchMin();
+    function leaveAt(a) {
+      let t = a, rem = requiredMin();
+      const ls = toMin(work.lunchStart), le = toMin(work.lunchEnd);
+      if (t < ls) { if (rem <= ls - t) return t + rem; rem -= ls - t; t = le; }
+      else if (t < le) t = le;
+      return t + rem;
+    }
+    // Fenêtre de travail d'un jour (minutes depuis minuit) ou null
+    function workWindow(day) {
+      if (dateKey(day) === dateKey(new Date())) {
+        if (arrival?.off) return null;
+        if (!arrival && !isWeekday(day)) return null;
+        const a = arrival ? toMin(arrival.time) : toMin(work.start);
+        return { start: a, end: leaveAt(a), ls: toMin(work.lunchStart), le: toMin(work.lunchEnd) };
+      }
+      if (!isWeekday(day)) return null;
+      return { start: toMin(work.start), end: toMin(work.end), ls: toMin(work.lunchStart), le: toMin(work.lunchEnd) };
+    }
+    const workedBetween = (a, b) => Math.max(0, b - a) - Math.max(0, Math.min(b, toMin(work.lunchEnd)) - Math.max(a, toMin(work.lunchStart)));
+
+    let leaveToastShown = false;
+    function updateDayCard() {
+      const top = $('#dayCardTop'), main = $('#dayCardMain'), bar = $('#dayCardBar');
+      if (arrival?.off) { top.textContent = 'Aujourd’hui'; main.textContent = 'Pas au bureau'; bar.style.width = '0%'; return; }
+      if (!arrival) { top.textContent = 'Journée'; main.textContent = 'Saisir mon arrivée'; bar.style.width = '0%'; return; }
+      const a = toMin(arrival.time), l = leaveAt(a), n = nowMin();
+      const done = Math.min(requiredMin(), workedBetween(a, Math.min(n, l)));
+      bar.style.width = (requiredMin() ? done / requiredMin() * 100 : 0) + '%';
+      main.textContent = `Départ ${fmtHM(l)}`;
+      if (n >= l) {
+        top.textContent = `Arrivé ${fmtHM(a)} · terminé 🎉`;
+        if (!leaveToastShown) { leaveToastShown = true; toast('C’est l’heure de partir 🎉'); }
+      } else if (n >= toMin(work.lunchStart) && n < toMin(work.lunchEnd) && a < toMin(work.lunchEnd)) {
+        top.textContent = `Pause déjeuner · reste ${fmtDur(l - n - (toMin(work.lunchEnd) - n))}`;
+      } else {
+        top.textContent = n < a ? `Arrivée ${fmtHM(a)}` : `Arrivé ${fmtHM(a)} · reste ${fmtDur(requiredMin() - done)}`;
+      }
+    }
+
+    // Fenêtre « À quelle heure es-tu arrivé ? »
+    const arrivalModal = $('#arrivalModal');
+    function refreshLeavePreview() {
+      const v = $('#arrivalInput').value;
+      $('#arrivalLeave').textContent = v ? fmtHM(leaveAt(toMin(v))) : '—';
+      $('#wSummary').textContent = `Temps de travail : ${fmtDur(requiredMin())} par jour (pause de ${fmtDur(lunchMin())} déduite).`;
+      $('#arrivalUsual').textContent = fmtHM(toMin(work.start));
+    }
+    function openArrival() {
+      const n = Math.floor(nowMin() / 5) * 5;
+      $('#arrivalInput').value = arrival?.time || toInput(Math.max(n, 0) < toMin(work.start) ? toMin(work.start) : n);
+      $('#wStart').value = work.start; $('#wEnd').value = work.end;
+      $('#wLunchS').value = work.lunchStart; $('#wLunchE').value = work.lunchEnd;
+      refreshLeavePreview();
+      arrivalModal.hidden = false;
+      setTimeout(() => $('#arrivalInput').focus(), 50);
+    }
+    function closeArrival() { arrivalModal.hidden = true; }
+    function saveArrival(rec) {
+      arrival = rec;
+      try { localStorage.setItem(ARR_KEY, JSON.stringify(rec)); } catch (e) { /* ignore */ }
+      leaveToastShown = false;
+      closeArrival(); updateDayCard(); renderAgenda();
+    }
+    ['#wStart', '#wEnd', '#wLunchS', '#wLunchE'].forEach((id, i) => $(id).addEventListener('input', e => {
+      if (!e.target.value) return;
+      work[['start', 'end', 'lunchStart', 'lunchEnd'][i]] = e.target.value;
+      try { localStorage.setItem(WORK_KEY, JSON.stringify(work)); } catch (err) { /* ignore */ }
+      refreshLeavePreview(); updateDayCard(); renderAgenda();
+    }));
+    $('#arrivalInput').addEventListener('input', refreshLeavePreview);
+    $('#arrivalNow').addEventListener('click', () => { $('#arrivalInput').value = toInput(Math.floor(nowMin())); refreshLeavePreview(); });
+    $('#arrivalUsual').addEventListener('click', () => { $('#arrivalInput').value = work.start; refreshLeavePreview(); });
+    $('#arrivalForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const v = $('#arrivalInput').value;
+      if (!v) return;
+      saveArrival({ date: dateKey(new Date()), time: v });
+      toast(`Bonne journée ! Départ prévu à ${fmtHM(leaveAt(toMin(v)))}`);
+    });
+    $('#arrivalOff').addEventListener('click', () => saveArrival({ date: dateKey(new Date()), off: true }));
+    arrivalModal.querySelector('[data-close-arrival]').addEventListener('click', closeArrival);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !arrivalModal.hidden) closeArrival(); });
+    $('#dayCard').addEventListener('click', openArrival);
+
+    // Nouveau jour pendant que l'app est ouverte : on repart à zéro
+    const checkNewDay = () => { if (dateKey(new Date()) !== openedOn) location.reload(); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewDay(); });
+    window.addEventListener('focus', checkNewDay);
+    setInterval(() => { checkNewDay(); updateDayCard(); }, 30000);
 
     // ---------- Agenda : import Outlook (.ics) ----------
     const CAL_KEY = 'planner.outlook.v1';
@@ -406,6 +566,8 @@
       const mins = e => Math.max(0, Math.min(1440, (e - d0) / 6e4));
       let START = 8 * 60, END = 19 * 60;
       timed.forEach(e => { START = Math.min(START, Math.floor(mins(e.start) / 60) * 60); END = Math.max(END, Math.ceil(mins(e.end) / 60) * 60); });
+      const ww = workWindow(day);
+      if (ww) { START = Math.min(START, Math.floor(ww.start / 60) * 60); END = Math.max(END, Math.ceil((ww.end + 15) / 60) * 60); }
       const PX = 1.1;
       const el = $('#agenda');
       el.style.height = (END - START) * PX + 'px';
@@ -415,6 +577,29 @@
         html += `<div class="absolute left-0 right-0 flex items-start" style="top:${top}px">
           <span class="w-11 -translate-y-2 text-[11px] font-medium tabular-nums text-slate-400">${String(h % 24).padStart(2, '0')}:00</span>
           <span class="flex-1 border-t border-dashed border-slate-200"></span></div>`;
+      }
+
+      // Horaires : hors travail grisé, pause déjeuner, heure de départ
+      const win = workWindow(day);
+      if (win) {
+        const band = (a, b, cls, label = '') => {
+          a = Math.max(a, START); b = Math.min(b, END);
+          if (b <= a) return '';
+          return `<div class="absolute left-11 right-0 rounded-lg ${cls}" style="top:${(a - START) * PX}px;height:${(b - a) * PX}px">${label}</div>`;
+        };
+        html += band(START, win.start, 'off-band');
+        html += band(win.end, END, 'off-band');
+        if (win.le > win.start && win.ls < win.end) {
+          html += band(Math.max(win.ls, win.start), win.le, 'lunch-band',
+            `<span class="absolute right-2 top-1 text-[11px] font-semibold text-amber-700">Pause déjeuner ${fmtHM(win.ls)}–${fmtHM(win.le)}</span>`);
+        }
+        const lineTop = (win.end - START) * PX;
+        html += `<div class="absolute left-11 right-0 z-10 border-t-2 border-emerald-500" style="top:${lineTop}px">
+          <span class="absolute right-0 top-1 rounded-md bg-emerald-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">Départ ${fmtHM(win.end)}</span></div>`;
+        if (dateKey(day) === dateKey(new Date()) && arrival?.time) {
+          html += `<div class="absolute left-11 right-0 z-10 border-t-2 border-dashed border-emerald-400" style="top:${(win.start - START) * PX}px">
+            <span class="absolute right-0 -top-5 text-[11px] font-semibold text-emerald-600">Arrivée ${fmtHM(win.start)}</span></div>`;
+        }
       }
 
       // Réunions qui se chevauchent : placées côte à côte
@@ -448,15 +633,18 @@
       if (!timed.length) html += `<div class="absolute inset-x-12 top-1/3 text-center text-sm text-slate-400">Aucune réunion — journée libre ✨</div>`;
       el.innerHTML = html;
 
-      // Résumé (temps occupé sans double-compter les chevauchements, sur 8h-19h)
-      let busy = 0, cursor = 8 * 60;
-      timed.forEach(e => {
-        const a = Math.max(mins(e.start), cursor, 8 * 60), b = Math.min(mins(e.end), 19 * 60);
-        if (b > a) { busy += b - a; cursor = b; }
-      });
+      // Résumé : temps en réunion pendant les heures de travail (pause déduite)
+      const covered = new Uint8Array(1440);
+      timed.forEach(e => { for (let m = Math.floor(mins(e.start)); m < Math.ceil(mins(e.end)); m++) covered[m] = 1; });
+      const ws = win ? win.start : 8 * 60, we = win ? win.end : 19 * 60;
+      let busy = 0, total = 0;
+      for (let m = Math.floor(ws); m < we; m++) {
+        if (win && m >= win.ls && m < win.le) continue;
+        total++; busy += covered[m];
+      }
       const fmt = min => `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, '0')}`;
       $('#agendaSummary').innerHTML = [
-        ['Réunions', timed.length], ['Occupé', fmt(busy)], ['Libre', fmt(11 * 60 - busy)],
+        ['Réunions', timed.length], ['En réunion', fmt(busy)], [win ? 'Libre (travail)' : 'Libre', fmt(total - busy)],
       ].map(([l, v]) => `<div class="rounded-xl bg-slate-50 py-2"><p class="text-base font-bold text-slate-900">${v}</p><p class="text-[11px] text-slate-400">${l}</p></div>`).join('');
     }
 
@@ -596,7 +784,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
     // ---------- To-Do ----------
     function renderCategories() {
       $('#categories').innerHTML = CATEGORIES.map(c => `
-        <article class="${c.wide ? 'md:col-span-2' : ''} group/card flex flex-col rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-soft backdrop-blur transition hover:border-slate-300">
+        <article data-card="${c.id}" class="${c.wide ? 'md:col-span-2' : ''} group/card flex flex-col rounded-3xl border border-slate-200 bg-white/90 p-5 shadow-soft backdrop-blur transition hover:border-slate-300">
           <div class="mb-3 flex items-center justify-between">
             <div class="flex items-center gap-2.5">
               <span class="h-2.5 w-2.5 rounded-full ${c.dot}"></span>
@@ -610,7 +798,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
           <div class="mb-3 h-1 overflow-hidden rounded-full bg-slate-100">
             <div data-bar="${c.id}" class="h-full w-0 rounded-full bg-gradient-to-r ${c.bar} transition-all duration-500"></div>
           </div>
-          <ul data-list="${c.id}" class="mb-3 flex-1 space-y-1"></ul>
+          <ul data-list="${c.id}" class="mb-3 flex-1 space-y-0.5"></ul>
           <form data-form="${c.id}" class="flex items-center gap-2">
             <input data-input="${c.id}" type="text" placeholder="Ajouter une tâche…" autocomplete="off"
               class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none transition placeholder:text-slate-400 focus:border-transparent focus:bg-white focus:ring-4 ${c.ring}" />
@@ -623,6 +811,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       CATEGORIES.forEach(c => {
         tasks[c.id].forEach(t => $(`[data-list="${c.id}"]`).appendChild(taskEl(c, t, false)));
         $(`[data-form="${c.id}"]`).addEventListener('submit', e => { e.preventDefault(); addTask(c); });
+        setupDropZone($(`[data-card="${c.id}"]`), $(`[data-list="${c.id}"]`));
       });
       updateStats();
     }
@@ -630,14 +819,21 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
     function taskEl(cat, t, animate = true) {
       const li = document.createElement('li');
       li.dataset.id = t.id;
-      li.className = `group flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-slate-50 ${animate ? 'task-enter' : ''}`;
+      li.draggable = true;
+      li.className = `group relative flex cursor-grab items-center gap-2 rounded-xl px-1.5 py-2 transition hover:bg-slate-50 active:cursor-grabbing ${animate ? 'task-enter' : ''}`;
       li.innerHTML = `
+        <span class="shrink-0 text-slate-300 opacity-0 transition group-hover:opacity-100" aria-hidden="true">
+          <svg class="h-4 w-3" viewBox="0 0 12 16" fill="currentColor"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="9" cy="13" r="1.4"/></svg>
+        </span>
         <input type="checkbox" ${t.done ? 'checked' : ''} class="h-[18px] w-[18px] shrink-0 cursor-pointer rounded ${cat.check}" />
-        <span class="flex-1 text-sm transition ${t.done ? 'text-slate-400 line-through' : 'text-slate-700'}">${esc(t.text)}</span>
-        <button aria-label="Supprimer" class="rounded-lg p-1 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-500 focus:opacity-100 group-hover:opacity-100">
+        <span data-label title="Double-clic pour modifier" class="flex-1 rounded px-1 text-sm outline-none transition ${t.done ? 'text-slate-400 line-through' : 'text-slate-700'}">${esc(t.text)}</span>
+        <button data-move aria-label="Déplacer vers…" title="Déplacer vers…" class="rounded-lg p-1 text-slate-300 opacity-0 transition hover:bg-indigo-50 hover:text-indigo-500 focus:opacity-100 group-hover:opacity-100">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>
+        </button>
+        <button data-del aria-label="Supprimer" class="rounded-lg p-1 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-500 focus:opacity-100 group-hover:opacity-100">
           <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>`;
-      const [box, label, del] = [li.querySelector('input'), li.querySelector('span'), li.querySelector('button')];
+      const box = li.querySelector('input'), label = li.querySelector('[data-label]');
       box.addEventListener('change', () => {
         t.done = box.checked;
         label.classList.toggle('line-through', t.done);
@@ -646,9 +842,125 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
         box.classList.remove('check-pop'); void box.offsetWidth; box.classList.add('check-pop');
         saveTasks(); updateStats();
       });
-      del.addEventListener('click', () => removeTask(cat, t.id, li));
+      li.querySelector('[data-del]').addEventListener('click', () => removeTask(li.closest('[data-list]').dataset.list, t.id, li));
+      li.querySelector('[data-move]').addEventListener('click', e => { e.stopPropagation(); openMoveMenu(li, e.currentTarget); });
+
+      // Double-clic : modifier le texte
+      label.addEventListener('dblclick', () => {
+        const before = t.text;
+        li.draggable = false;
+        label.contentEditable = 'true';
+        label.classList.add('bg-white', 'ring-2', 'ring-indigo-200');
+        label.focus();
+        const range = document.createRange(); range.selectNodeContents(label);
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        const finish = keep => {
+          label.contentEditable = 'false';
+          label.classList.remove('bg-white', 'ring-2', 'ring-indigo-200');
+          li.draggable = true;
+          const v = label.textContent.replace(/\s+/g, ' ').trim();
+          t.text = keep && v ? v : before;
+          label.textContent = t.text;
+          if (t.text !== before) saveTasks();
+        };
+        label.onkeydown = e => {
+          if (e.key === 'Enter') { e.preventDefault(); label.blur(); }
+          if (e.key === 'Escape') { label.textContent = before; label.blur(); }
+        };
+        label.addEventListener('blur', () => finish(true), { once: true });
+      });
+
+      // Glisser-déposer
+      li.addEventListener('dragstart', e => {
+        dragLi = li;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', t.id);
+        requestAnimationFrame(() => { if (dragLi === li) li.classList.add('dragging'); });
+      });
+      li.addEventListener('dragend', endDrag);
       return li;
     }
+
+    // ----- Déplacement des tâches entre catégories -----
+    let dragLi = null, dropBefore = null;
+    function endDrag() {
+      if (dragLi) dragLi.classList.remove('dragging');
+      document.querySelectorAll('.drop-over').forEach(x => x.classList.remove('drop-over'));
+      document.querySelectorAll('.drop-line').forEach(x => x.classList.remove('drop-line'));
+      dragLi = null; dropBefore = null;
+    }
+    function setupDropZone(card, ul) {
+      card.addEventListener('dragover', e => {
+        if (!dragLi) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        document.querySelectorAll('.drop-over').forEach(x => { if (x !== ul) x.classList.remove('drop-over'); });
+        ul.classList.add('drop-over');
+        const next = [...ul.children].filter(x => x !== dragLi).find(x => e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2) || null;
+        if (next !== dropBefore) {
+          document.querySelectorAll('.drop-line').forEach(x => x.classList.remove('drop-line'));
+          if (next) next.classList.add('drop-line');
+          dropBefore = next;
+        }
+      });
+      card.addEventListener('dragleave', e => { if (!card.contains(e.relatedTarget)) ul.classList.remove('drop-over'); });
+      card.addEventListener('drop', e => {
+        if (!dragLi) return;
+        e.preventDefault();
+        const li = dragLi, from = li.closest('[data-list]').dataset.list;
+        ul.insertBefore(li, dropBefore);
+        endDrag();
+        afterMove(li, from);
+      });
+    }
+    function syncFromDOM() {
+      const byId = {};
+      CATEGORIES.forEach(c => tasks[c.id].forEach(t => { byId[t.id] = t; }));
+      CATEGORIES.forEach(c => {
+        const items = [...$(`[data-list="${c.id}"]`).children];
+        tasks[c.id] = items.map(li => byId[li.dataset.id]).filter(Boolean);
+        items.forEach(li => {
+          const box = li.querySelector('input[type=checkbox]');
+          CATEGORIES.forEach(o => box.classList.remove(o.check));
+          box.classList.add(c.check);
+        });
+      });
+      saveTasks(); updateStats();
+    }
+    function afterMove(li, from) {
+      syncFromDOM();
+      const to = li.closest('[data-list]').dataset.list;
+      if (to !== from) {
+        li.classList.remove('moved'); void li.offsetWidth; li.classList.add('moved');
+        toast(`Déplacé vers ${CATEGORIES.find(c => c.id === to).name}`);
+      }
+    }
+    function moveTask(li, toId) {
+      const from = li.closest('[data-list]').dataset.list;
+      $(`[data-list="${toId}"]`).appendChild(li);
+      afterMove(li, from);
+    }
+
+    // Menu « Déplacer vers… » (pratique au clavier et sur écran tactile)
+    const moveMenu = document.createElement('div');
+    moveMenu.hidden = true;
+    moveMenu.className = 'fixed z-50 w-52 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl task-enter';
+    document.body.appendChild(moveMenu);
+    function openMoveMenu(li, btn) {
+      const from = li.closest('[data-list]').dataset.list;
+      moveMenu.innerHTML = `<p class="px-2.5 pb-1 pt-1.5 text-[11px] font-medium text-slate-400">Déplacer vers</p>` +
+        CATEGORIES.filter(c => c.id !== from).map(c =>
+          `<button data-to="${c.id}" class="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"><span class="h-2.5 w-2.5 rounded-full ${c.dot}"></span>${c.name}</button>`).join('');
+      moveMenu.hidden = false;
+      const r = btn.getBoundingClientRect();
+      const top = r.bottom + 6 + moveMenu.offsetHeight > innerHeight ? r.top - moveMenu.offsetHeight - 6 : r.bottom + 6;
+      moveMenu.style.top = Math.max(8, top) + 'px';
+      moveMenu.style.left = Math.max(8, Math.min(innerWidth - moveMenu.offsetWidth - 8, r.right - moveMenu.offsetWidth)) + 'px';
+      moveMenu.onclick = e => { const b = e.target.closest('[data-to]'); if (b) { moveMenu.hidden = true; moveTask(li, b.dataset.to); } };
+    }
+    document.addEventListener('click', e => { if (!moveMenu.hidden && !moveMenu.contains(e.target)) moveMenu.hidden = true; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') moveMenu.hidden = true; });
+    window.addEventListener('scroll', () => { moveMenu.hidden = true; }, { passive: true });
 
     function addTask(cat) {
       const input = $(`[data-input="${cat.id}"]`);
@@ -662,8 +974,8 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       saveTasks(); updateStats();
     }
 
-    function removeTask(cat, id, li) {
-      tasks[cat.id] = tasks[cat.id].filter(t => t.id !== id);
+    function removeTask(catId, id, li) {
+      tasks[catId] = tasks[catId].filter(t => t.id !== id);
       saveTasks(); updateStats();
       li.style.height = li.offsetHeight + 'px';
       li.classList.add('task-leave');
@@ -686,7 +998,7 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
       CATEGORIES.forEach(c => {
         tasks[c.id].filter(t => t.done).forEach(t => {
           const li = $(`[data-list="${c.id}"] [data-id="${t.id}"]`);
-          if (li) removeTask(c, t.id, li);
+          if (li) removeTask(c.id, t.id, li);
         });
       });
       toast('Tâches terminées effacées');
@@ -708,6 +1020,8 @@ ConvertTo-Json -InputObject @($out) -Compress -Depth 3`;
 
     renderAgenda();
     renderCategories();
+    updateDayCard();
+    if (!arrival && isWeekday(new Date())) openArrival();
 
     // ---------- Coller un texte : découpe, réécriture et tri des tâches ----------
     const CAT_IDS = CATEGORIES.map(c => c.id);
